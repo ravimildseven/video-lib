@@ -1,0 +1,8 @@
+{
+  "name": "render-html",
+  "private": true,
+  "description": "Render a seekable GSAP / Three.js / canvas HTML page to MP4 with CDN libraries served from local copies.",
+  "scripts": {
+    "vendor": "npm install --prefix vendor --no-audit --no-fund gsap@3.12.5 three@0.170.0"
+  }
+}

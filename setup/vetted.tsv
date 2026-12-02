@@ -1,0 +1,13 @@
+# name	repo	commit (vetted 2026-12-02)	skill path in repo	licence (as read from the repo)	verdict
+animate	cth9191/animate	7e5eb56feb2dd573f890e1b7b34748af43d58263	plugins/animate/skills/animate	MIT	USE
+lemo-opuscar	lemomo-ai/lemo-opuscar	439b98af08b04400f8fd8a8dd19cd773c0c96532	plugin/skills/lemo-opuscar	code MIT; docs CC BY-NC 4.0 + written permission to use them for your own commercial films	USE
+huashu-art-motion	alchaincyf/huashu-art-motion	9febcecee7e146cc2785beead188a5ae0e21eb65	.	MIT	USE
+dissect	0xpratzyy/dissect	66993ef6cc4d0688601c4b7dcab7b2ab5f9e4805	plugins/dissect/skills/dissect	MIT	USE-WITH-CAVEATS
+reanimate	NiazMorshed2007/reanimate	3f7a55a2986a84ca2173e86ee9127eefe31d046d	skills/reanimate	MIT	USE
+hyperframes	heygen-com/hyperframes	d1b98a94cb4d40786cef14248b56dd6bc79ab1a3	-	Apache-2.0	USE-WITH-CAVEATS
+cinematic-skill	Moh4696/cinematic-skill	bf435561c6203f90f971300efe952b68b5ec3417	skills/cinematic-film	MIT	OPTIONAL
+claude-video-effects	Vibha-Ramprakash/claude-video-effects	8db3d9475e100b104bbd763a5fb3355de0b4e2cc	.	PolyForm Shield 1.0.0	OPTIONAL
+bang-motion	bangtutorial/bang-motion	c1aa65e921c970d858705fcb4a53a8294d1a4131	.	MIT	OPTIONAL
+claude-drawing-skill	cloveric/claude-drawing-skill	6af36dc717b63d6ddafb54d2eaa120cacd99ab4d	.	MIT	OPTIONAL
+what-if-animation	kelano86/what-if-animation	8092fb5e825e55456d1d47fec0ebf595cb93cc0d	.	MIT	BORROW-RIG
+p5.brush	acamposuribe/p5.brush	df7e4a47e3b969fbcc357c8076808de919f6f06b	-	MIT	LIBRARY

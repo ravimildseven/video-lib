@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Install a vetted tool at the exact commit that was reviewed, instead of `curl | sh` or `npx skills add`
+# (both fetch whatever is on main today, which nobody has read).
+#
+#   bash setup/install-vetted.sh --list
+#   bash setup/install-vetted.sh animate lemo-opuscar        # clone + link the skill into ~/.claude/skills
+#   bash setup/install-vetted.sh --no-link dissect           # clone only
+#   bash setup/install-vetted.sh --uninstall animate         # remove the link (the clone stays)
+#
+# Clones go to $VIDEO_TOOLS (default ~/video-tools/<name>). Skills are symlinked into $CLAUDE_SKILLS
+# (default ~/.claude/skills/<name>). Nothing else is installed: each tool's own dependencies are listed in
+# VETTING.md and installed by you, when you choose. No remote script is executed by this file.
+set -euo pipefail
+export GIT_LFS_SKIP_SMUDGE=1   # do not pull large test media
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIST="$HERE/vetted.tsv"
+TOOLS="${VIDEO_TOOLS:-$HOME/video-tools}"
+SKILLS="${CLAUDE_SKILLS:-$HOME/.claude/skills}"
+link=1; mode=install; names=()
+
+for a in "$@"; do
+  case "$a" in
+    --list) mode=list ;;
+    --no-link) link=0 ;;
+    --uninstall) mode=uninstall ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "unknown flag: $a" >&2; exit 2 ;;
+    *) names+=("$a") ;;
+  esac
+done
+
+row() { awk -F'\t' -v n="$1" '!/^#/ && $1==n' "$LIST"; }
+
+if [[ $mode == list ]]; then
+  awk -F'\t' '!/^#/ && NF { printf "%-22s %-18s %s  (%s)\n", $1, $6, $2, $5 }' "$LIST"; exit 0
+fi
+[[ ${#names[@]} -gt 0 ]] || { echo "name at least one tool (see --list)" >&2; exit 2; }
+
+for n in "${names[@]}"; do
+  r="$(row "$n")"; [[ -n $r ]] || { echo "not in vetted.tsv: $n" >&2; exit 1; }
+  IFS=$'\t' read -r name repo sha skillpath licence verdict <<<"$r"
+  dest="$TOOLS/$name"
+
+  if [[ $mode == uninstall ]]; then
+    if [[ -L $SKILLS/$name ]]; then rm "$SKILLS/$name"; echo "unlinked $SKILLS/$name"; else echo "no link at $SKILLS/$name"; fi
+    continue
+  fi
+
+  echo "== $name  ($repo @ ${sha:0:12}, $licence, $verdict)"
+  if [[ -d $dest/.git ]]; then
+    git -C "$dest" fetch --quiet --depth 1 origin "$sha"
+  else
+    mkdir -p "$dest"
+    git -C "$dest" init --quiet
+    git -C "$dest" remote add origin "https://github.com/$repo.git"
+    git -C "$dest" fetch --quiet --depth 1 origin "$sha"
+  fi
+  git -C "$dest" checkout --quiet --detach "$sha"
+  got="$(git -C "$dest" rev-parse HEAD)"
+  [[ $got == "$sha" ]] || { echo "commit mismatch in $dest: $got" >&2; exit 1; }
+  echo "   checked out $dest at $sha"
+
+  if [[ $link == 1 && $skillpath != "-" ]]; then
+    src="$dest/$skillpath"; src="${src%/.}"
+    [[ -f $src/SKILL.md ]] || { echo "   no SKILL.md at $src" >&2; exit 1; }
+    mkdir -p "$SKILLS"
+    if [[ -e $SKILLS/$name && ! -L $SKILLS/$name ]]; then
+      echo "   skip link: $SKILLS/$name exists and is not a link (move it aside first)" >&2
+    else
+      ln -sfn "$src" "$SKILLS/$name"; echo "   linked $SKILLS/$name -> $src"
+    fi
+  fi
+
+  case "$name" in
+    lemo-opuscar)
+      echo "   NOTE: point the skill at this pinned clone so its setup.sh does not fetch main:"
+      echo "         export LEMO_OPUSCAR_HOME=\"$dest\"   (add to your shell profile)" ;;
+    hyperframes)
+      echo "   NOTE: HyperFrames is used through its npm CLI pinned in each project (npx hyperframes@0.10.7)."
+      echo "         Telemetry is ON by default: export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1" ;;
+    dissect)
+      echo "   NOTE: run with uv (installs ~600 MB of Python packages + a whisper model on first run)." ;;
+  esac
+done
