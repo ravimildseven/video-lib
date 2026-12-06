@@ -2,8 +2,11 @@
 
 HasthiPeel is a wordless, Ghibli-style cozy animation channel (YouTube Shorts and Instagram Reels) starring a
 baby elephant. Its look comes from **image generation, then image-to-video**. None of the vetted code tools
-(Manim, pixelfx, Blender, Remotion) make that look, so they are not used here. What this folder adds is the
-part the AI must never do: the closing text line.
+(Manim, pixelfx, Blender, Remotion) make that look, so they are not used here. What this folder adds:
+
+- `roughcut.py`: a free rough cut from the approved stills, so the story, pacing and sound are judged before
+  any video credits are spent (section 5).
+- `end-card.cjs`: the part the AI must never do, the closing text line.
 
 ## 1. The command (paste into Claude)
 
@@ -25,12 +28,15 @@ Steps, and stop where it says STOP:
    logos, no real named people. Give me the price of the 5 images. STOP for my yes.
 3. Generate the 5 stills. Show them to me side by side. STOP: I approve or ask for redos here, where it
    is cheap.
-4. For the approved stills, write restrained motion prompts (small movements inside the frame, no
+4. Make the free rough cut: write episode.json from the shot list (seconds, camera move, ambient sound,
+   spot effects) and run tools/hasthipeel/roughcut.py. Send me the MP4, the review sheet and the report.
+   STOP: I watch it and say what to change. Fix it here, where it costs nothing.
+5. For the approved stills, write restrained motion prompts (small movements inside the frame, no
    dialogue, ambient sound only). Get the exact video price with quoteOnly and tell me the total.
    STOP for my yes. Do not start any video before it.
-5. Animate each still as its own clip. Join them in order. Add the closing line with
+6. Animate each still as its own clip. Join them in order. Add the closing line with
    tools/hasthipeel/end-card.cjs (never AI-rendered text).
-6. Write the title, description and tags with the skill's formulas. Check the tags have no empty
+7. Write the title, description and tags with the skill's formulas. Check the tags have no empty
    entries between commas.
 Do not upload or post anything. I post it myself.
 ```
@@ -42,6 +48,7 @@ Do not upload or post anything. I post it myself.
 | Shot list | Scene 1 moves; the 5 beats feel different; there's a real emotional peak | Static openings were the #1 skip reason on both platforms |
 | Image price | The number | Paid generation needs an estimate and your yes first |
 | Stills | Mascot looks the same in all 5; no extra limbs or garbled shapes; nothing important near the edges | A still costs ~150 credits to redo; a video ~2,600+ |
+| Rough cut | The story reads without words; each scene is long enough; the peak lands; the end card is clear of the face | Free. Pacing found here is pacing you don't pay to redo |
 | Video price | The total | Same rule. Nothing starts without your yes |
 
 ## 3. Worked example: Christmas plum cake (post 20–24 Dec)
@@ -106,3 +113,50 @@ node tools/hasthipeel/end-card.cjs episode.mp4 episode-final.mp4
 
 `end-card.cjs` draws the line with the browser (real font, real colour emoji) and needs Playwright and ffmpeg.
 Tested on a 1080×1920 clip: the line appears only in the last 2.5 s and the audio is kept.
+
+## 5. The rough cut (free)
+
+`roughcut.py` turns the approved stills into a playable episode: one gentle camera move per still, cross-fades,
+ambient sound and spot effects made in code, and the closing line. Then it checks the file. It costs nothing and
+runs in about a minute for a 40 s episode at 540×960.
+
+```bash
+pip install numpy pillow scipy          # once; also needs ffmpeg, and Node + Playwright for the end card
+cd my-episode/                          # scene1.png … scene5.png and episode.json in here
+python ../tools/hasthipeel/roughcut.py episode.json roughcut.mp4
+```
+
+It writes `roughcut.mp4`, `roughcut.review.jpg` (first and last frames, both sides of every join, the end card)
+and `roughcut.report.md` (decodes cleanly, length, loudness, true peak). Start `episode.json` from
+[`plum-cake.episode.json`](plum-cake.episode.json):
+
+| Key | Meaning |
+|---|---|
+| `image`, `seconds` | The still, and how long the scene runs (scenes overlap by `crossfade`, default 0.5 s) |
+| `move` | `push_in`, `pull_back`, `pan_left`, `pan_right`, `drift_up`, `drift_down`, `arc`, `hold` |
+| `focus` | Where `push_in`, `pull_back` and `arc` end up, as fractions of the image: `[0.5, 0.4]` is centre, a little high |
+| `ambient` | `room`, `kitchen`, `rain`, `night`, `birds`, `water`, `wind`, `fire`, `temple`, `none` |
+| `sfx` | `[{"at": 1.0, "sound": "clink", "gain": 1, "pan": 0}]`, with `at` in seconds from the scene's start. Sounds: `chime`, `plink`, `pop`, `whoosh`, `bell`, `clink`, `sparkle`, `thud` |
+| `end_card` | Text, seconds and height (`y`) for the closing line; leave it out for none |
+| `music`, `music_db` | Optional: your own music file, mixed under at -14 dB by default |
+| `loudness` | Target LUFS (default -18) |
+
+The camera never zooms out past the still and never leaves it, so nothing appears that you didn't approve.
+
+What the rough cut is for, and what it is not:
+
+- **It is for:** order, pacing, whether the story reads without words, where the peak lands, and whether
+  the end card sits clear of the elephant. Change a `seconds` or a `move` and run it again.
+- **It is not:** the final sound. The video model makes its own ambient sound in step 6. The rough cut's sound
+  is a stand-in for timing.
+- **The end card height depends on the last still.** If the sheet shows the line over the face or trunk,
+  change `y` (for example `0.085` puts it at the top). Use the same value with `end-card.cjs` on the real episode.
+
+Tested on 5 stand-in frames (from the code-drawn sample, not real HasthiPeel stills):
+
+- 29 s at 540×960, rendered in 70 s.
+- Decodes cleanly.
+- Video and audio both 29.00 s.
+- -18.1 LUFS, true peak -1.9.
+- All six spot effects landed exactly on their planned times (measured by cross-correlation).
+

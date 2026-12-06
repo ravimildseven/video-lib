@@ -1,0 +1,21 @@
+{
+  "size": "540x960",
+  "fps": 30,
+  "crossfade": 0.5,
+  "loudness": -18,
+  "music": null,
+  "music_db": -14,
+  "end_card": {"text": "Follow for more 🐘", "seconds": 2.5, "y": 0.8},
+  "scenes": [
+    {"image": "scene1.png", "seconds": 8, "move": "push_in", "focus": [0.5, 0.55], "ambient": "kitchen",
+     "sfx": [{"at": 0.4, "sound": "pop"}, {"at": 0.7, "sound": "plink", "pan": -0.3}, {"at": 1.0, "sound": "plink", "pan": 0.3}]},
+    {"image": "scene2.png", "seconds": 8, "move": "pan_right", "ambient": "kitchen",
+     "sfx": [{"at": 2.0, "sound": "clink"}, {"at": 5.0, "sound": "clink", "gain": 0.7}]},
+    {"image": "scene3.png", "seconds": 8, "move": "arc", "focus": [0.5, 0.4], "ambient": "kitchen",
+     "sfx": [{"at": 1.0, "sound": "whoosh"}, {"at": 4.5, "sound": "pop", "gain": 0.6}]},
+    {"image": "scene4.png", "seconds": 9, "move": "push_in", "focus": [0.55, 0.5], "ambient": "night",
+     "sfx": [{"at": 3.5, "sound": "sparkle", "gain": 0.7}]},
+    {"image": "scene5.png", "seconds": 9, "move": "hold", "ambient": "night",
+     "sfx": [{"at": 2.0, "sound": "chime"}]}
+  ]
+}

@@ -60,10 +60,13 @@ Length: about 40 s, 5 scenes, 9:16
 2. Write one image prompt per scene with the mascot description word for word. Full final frame, no text,
    no logos, no real named people. Tell me the price of the 5 images. STOP for my yes.
 3. Generate the 5 stills and show them side by side. STOP: I approve or ask for redos.
-4. Write restrained motion prompts for the approved stills (small movement inside the frame, ambient sound
+4. Free rough cut (see "Rough cut" below): play the approved stills in order with gentle camera moves,
+   cross-fades, placeholder ambient sound and the closing line, so I can judge pacing before paying for
+   video. STOP: I watch it and say what to change.
+5. Write restrained motion prompts for the approved stills (small movement inside the frame, ambient sound
    only, no dialogue). Tell me the exact total video price. STOP for my yes. Start no video before it.
-5. Animate each still as its own clip, join them in order, and add the closing line (see Post-production).
-6. Write the title, description and tags (formulas below). Check the tags have no empty entries between
+6. Animate each still as its own clip, join them in order, and add the closing line (see Post-production).
+7. Write the title, description and tags (formulas below). Check the tags have no empty entries between
    commas: a stray ",," has broken YouTube's tag field before.
 Do not upload or post anything.
 ```
@@ -108,6 +111,26 @@ Follow for more 🐘
 tags for the episode's theme.
 
 **Cadence:** 2–3 a week on a steady pattern. Give any new format 3–4 videos before judging it.
+
+## Rough cut
+
+If you can reach the `ravimildseven/video-lib` repo, use its tool (free, about a minute for 40 s):
+
+```bash
+pip install numpy pillow scipy
+python tools/hasthipeel/roughcut.py episode.json roughcut.mp4   # see tools/hasthipeel/README.md, section 5
+```
+
+Start `episode.json` from `tools/hasthipeel/plum-cake.episode.json`. Per scene, give the image, seconds, one
+camera move (`push_in`, `pull_back`, `pan_left`, `pan_right`, `drift_up`, `drift_down`, `arc`, `hold`), an
+ambient bed (`kitchen`, `night`, `birds`, `rain`…) and optional spot effects. It writes the MP4, a review
+sheet of every join and the end card, and a report with length, loudness and true peak.
+
+Without the repo, do the same with ffmpeg: a slow `zoompan` push-in per still (zoom between 1.0 and 1.12, so
+the frame never shows past the image edge), `xfade` 0.5 s between stills, and the end card on top. Either way:
+
+- The rough cut's sound is a timing stand-in; the video model makes the real ambient sound.
+- Check the end card is clear of the elephant's face and trunk in the last still. If not, move it with `--y`.
 
 ## Post-production
 

@@ -34,7 +34,9 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
 - **[tools/physics/](tools/physics/)**: a deterministic React Three Rapier scene rendered through render-html.
 - **[tools/blender/](tools/blender/)**: headless Blender examples, and MCP for Blender run without its GUI.
 - **[tools/hasthipeel/](tools/hasthipeel/)**: the HasthiPeel episode command (paste into Claude), a worked
-  example, and `end-card.cjs`, which adds "Follow for more 🐘" to the last seconds without AI-rendered text.
+  example, `roughcut.py` (a free playable rough cut from the approved stills, with sound and checks, made
+  before any video credits are spent) and `end-card.cjs`, which adds "Follow for more 🐘" to the last seconds
+  without AI-rendered text.
 - **[tools/dissect/](tools/dissect/)**: run dissect where huggingface.co is unreachable (no transcript, all
   other measurements).
 
