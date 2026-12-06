@@ -9,6 +9,8 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
   Video ShotCraft, MCP for Blender, React Three Rapier, Lemo Opuscar). All seven animate in a GPU-less container.
 - **[VETTING-anidoodle.md](VETTING-anidoodle.md)**: anidoodle (32 code-drawn styles), vetted for the Know Your India
   paper-art beats. Cut-paper collage and archival scrapbook rendered offline.
+- **[VETTING-make-the-film.md](VETTING-make-the-film.md)**: make-the-film, a method skill for one-off short
+  films (no code, no network). Not used for any channel yet.
 - **[docs/samples/](docs/samples/)**: frames from every render made during the vet.
 - **[setup/](setup/)**: install a tool at the exact commit that was vetted.
 

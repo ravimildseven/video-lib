@@ -93,6 +93,9 @@ for n in "${names[@]}"; do
     anidoodle)
       echo "   NOTE: first render: cd skills/anidoodle/engine && npm ci --ignore-scripts (plus @esbuild/<platform> if skipped)."
       echo "         Narration (ElevenLabs/OpenAI/Gemini) and the sound pack download are opt-in. Not the plugin marketplace: it tracks main." ;;
+    make-the-film)
+      echo "   NOTE: a method, no code. Needs ffmpeg/ffprobe. Not for KYI or any character rig. No channel attached."
+      echo "         Its companion colab-gpu (rented GPU) is NOT vetted: don't install it or rent compute without a yes." ;;
     react-three-rapier)
       echo "   NOTE: a library; use it from npm (@react-three/rapier@2.2.0). See tools/physics/." ;;
   esac
