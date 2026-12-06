@@ -90,6 +90,9 @@ for n in "${names[@]}"; do
       echo "   NOTE: not a skill. Run the server from this clone: uv run --frozen mcp-for-blender"
       echo "         Telemetry is ON by default: export DISABLE_TELEMETRY=true BLENDERMCP_NO_UPDATE_CHECK=1"
       echo "         Paid generators (generate_3d/image/video) need an estimate and a yes first." ;;
+    anidoodle)
+      echo "   NOTE: first render: cd skills/anidoodle/engine && npm ci --ignore-scripts (plus @esbuild/<platform> if skipped)."
+      echo "         Narration (ElevenLabs/OpenAI/Gemini) and the sound pack download are opt-in. Not the plugin marketplace: it tracks main." ;;
     react-three-rapier)
       echo "   NOTE: a library; use it from npm (@react-three/rapier@2.2.0). See tools/physics/." ;;
   esac

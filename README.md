@@ -7,6 +7,8 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
   dashboard. Start with "The short version".
 - **[VETTING-7.md](VETTING-7.md)**: the vet of "The 7 Best GitHub Repos for Claude" (Manim, pixelfx, librosa,
   Video ShotCraft, MCP for Blender, React Three Rapier, Lemo Opuscar). All seven animate in a GPU-less container.
+- **[VETTING-anidoodle.md](VETTING-anidoodle.md)**: anidoodle (32 code-drawn styles), vetted for the Know Your India
+  paper-art beats. Cut-paper collage and archival scrapbook rendered offline.
 - **[docs/samples/](docs/samples/)**: frames from every render made during the vet.
 - **[setup/](setup/)**: install a tool at the exact commit that was vetted.
 
