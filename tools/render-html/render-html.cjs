@@ -91,7 +91,8 @@ function vendorFile(url) {
 
   const url = /^https?:|^file:/.test(page) ? page : 'file://' + path.resolve(page);
   await p.goto(url, { waitUntil: 'load' });
-  await p.waitForFunction(() => (window.OPENER ? window.OPENER.ready !== false : true), null, { timeout: 15000 }).catch(() => {});
+  // a page that loads async (WASM, textures) sets window.__ready = false at once and true when it can seek
+  await p.waitForFunction(() => (window.OPENER ? window.OPENER.ready !== false : true) && window.__ready !== false, null, { timeout: 30000 }).catch(() => {});
   await p.evaluate(() => document.fonts && document.fonts.ready);
 
   const hook = await p.evaluate(want => {

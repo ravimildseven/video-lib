@@ -81,5 +81,16 @@ for n in "${names[@]}"; do
       echo "         Telemetry is ON by default: export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1" ;;
     dissect)
       echo "   NOTE: run with uv (installs ~600 MB of Python packages + a whisper model on first run)." ;;
+    pixelfx)
+      echo "   NOTE: its last step offers to publish on patch.gg (installs the pch CLI). Say no: it goes public."
+      echo "         The Patch Pixel font in gallery/fonts is not MIT." ;;
+    video-shotcraft)
+      echo "   NOTE: ~100 MB. Don't give publish/upload_post.py an API key unless you mean to post." ;;
+    mcp-for-blender)
+      echo "   NOTE: not a skill. Run the server from this clone: uv run --frozen mcp-for-blender"
+      echo "         Telemetry is ON by default: export DISABLE_TELEMETRY=true BLENDERMCP_NO_UPDATE_CHECK=1"
+      echo "         Paid generators (generate_3d/image/video) need an estimate and a yes first." ;;
+    react-three-rapier)
+      echo "   NOTE: a library; use it from npm (@react-three/rapier@2.2.0). See tools/physics/." ;;
   esac
 done

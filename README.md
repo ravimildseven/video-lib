@@ -5,6 +5,8 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
 - **[VETTING.md](VETTING.md)**: the vet of all 32 entries from the Video Techniques Dashboard (Dec 2026). It
   covers licence, network calls, install scripts, what each tool really did when run, and corrections to the
   dashboard. Start with "The short version".
+- **[VETTING-7.md](VETTING-7.md)**: the vet of "The 7 Best GitHub Repos for Claude" (Manim, pixelfx, librosa,
+  Video ShotCraft, MCP for Blender, React Three Rapier, Lemo Opuscar). All seven animate in a GPU-less container.
 - **[docs/samples/](docs/samples/)**: frames from every render made during the vet.
 - **[setup/](setup/)**: install a tool at the exact commit that was vetted.
 
@@ -22,6 +24,11 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
   node render-html.cjs page.html stills/ --stills 1,4.5,9
   ```
 
+- **[tools/beats/](tools/beats/)**: beat times for cutting to music (librosa, bass band, so beats are not half a
+  beat late).
+- **[tools/manim/](tools/manim/)**: a vertical Manim CE example that needs no LaTeX.
+- **[tools/physics/](tools/physics/)**: a deterministic React Three Rapier scene rendered through render-html.
+- **[tools/blender/](tools/blender/)**: headless Blender examples, and MCP for Blender run without its GUI.
 - **[tools/dissect/](tools/dissect/)**: run dissect where huggingface.co is unreachable (no transcript, all
   other measurements).
 
