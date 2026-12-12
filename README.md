@@ -2,6 +2,7 @@
 
 Vetted animation and video tools for Claude Code, and the small helpers that make them run.
 
+- **[STATUS.md](STATUS.md)**: where things stand, what is waiting on a decision, and the standing rules. Start here.
 - **[VETTING.md](VETTING.md)**: the vet of all 32 entries from the Video Techniques Dashboard (Dec 2026). It
   covers licence, network calls, install scripts, what each tool really did when run, and corrections to the
   dashboard. Start with "The short version".
