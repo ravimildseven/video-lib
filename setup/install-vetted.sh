@@ -116,6 +116,11 @@ for n in "${names[@]}"; do
       echo "         No channel attached. Don't create ~/.claude/youtube/voice.md: one global voice would override"
       echo "         each channel's own skill (hasthipeel-content, rupee-tales). Give the channel's voice per run."
       echo "         /yt-viral: use a small manual list or vidIQ outliers, not yt-dlp at volume." ;;
+    flow-mcp)
+      echo "   NOTE: an MCP server, not a skill. Build: cd $dest && npm ci --ignore-scripts && npm run build"
+      echo "         Spends real Flow credits on your Google account. One account only (never flow_accounts add),"
+      echo "         max_credits stays at 25, quote and a yes before any clip. Skip Kokoro (never call flow_narrate)."
+      echo "         Close its Chrome when idle (debug port 9333). See tools/flow-test/RUNBOOK.md." ;;
     react-three-rapier)
       echo "   NOTE: a library; use it from npm (@react-three/rapier@2.2.0). See tools/physics/." ;;
   esac
