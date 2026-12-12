@@ -22,7 +22,7 @@ the work back up.
 | anidoodle (KYI cut-paper / scrapbook) | [VETTING-anidoodle.md](VETTING-anidoodle.md) |
 | make-the-film, plus the test film *First Rain* | [VETTING-make-the-film.md](VETTING-make-the-film.md), [films/first-rain/](films/first-rain/) |
 | youtube-agent-skill (11 YouTube drafting skills), second check with the helpers run | [VETTING-youtube-agent-skill.md](VETTING-youtube-agent-skill.md) |
-| Pinned installer, now handles skill packs | [setup/](setup/) (`install-vetted.sh`, `vetted.tsv`: 19 entries) |
+| Pinned installer, now handles skill packs | [setup/](setup/) (`install-vetted.sh`, `vetted.tsv`: 20 entries) |
 | HasthiPeel episode command, Claude Duet handoff, end card, free rough cut | [tools/hasthipeel/](tools/hasthipeel/) |
 | Beat finder, Manim, physics, Blender, HTML render helpers | [tools/](tools/) |
 
@@ -42,7 +42,11 @@ Everything is on `main` and on `claude/loving-lovelace-0814h4`.
    - anidoodle (TRY)
 3. **Channel for youtube-agent-skill.** None named yet. If used, don't create `~/.claude/youtube/voice.md` (one
    voice for all channels would override hasthipeel-content and rupee-tales).
-4. **Still blocked:** content-skills (vyralcontent) and instagram-agent-skill (postzen-dev), on execution-risk
+4. **flow-mcp three-clip test** (approved Dec 12): pinned at `df7b8f4`, builds and passes its tests in the cloud.
+   The run itself needs the Mac (installed Chrome, manual Google sign-in), which isn't attached to the cloud
+   session. Follow [tools/flow-test/RUNBOOK.md](tools/flow-test/RUNBOOK.md). Nothing spent yet; the quote stop
+   comes before any clip.
+5. **Still blocked:** content-skills (vyralcontent) and instagram-agent-skill (postzen-dev), on execution-risk
    warnings. Re-vet only on the user's go.
 
 ## Belongs elsewhere
