@@ -11,6 +11,8 @@ Vetted animation and video tools for Claude Code, and the small helpers that mak
   paper-art beats. Cut-paper collage and archival scrapbook rendered offline.
 - **[VETTING-make-the-film.md](VETTING-make-the-film.md)**: make-the-film, a method skill for one-off short
   films (no code, no network). Not used for any channel yet.
+- **[VETTING-youtube-agent-skill.md](VETTING-youtube-agent-skill.md)**: eleven YouTube drafting and analysis
+  skills (titles, hooks, chapters, retention, comments, plans). Clean, MIT, drafts only. No channel attached yet.
 - **[docs/samples/](docs/samples/)**: frames from every render made during the vet.
 - **[setup/](setup/)**: install a tool at the exact commit that was vetted.
 

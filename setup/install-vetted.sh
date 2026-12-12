@@ -8,7 +8,7 @@
 #   bash setup/install-vetted.sh --uninstall animate         # remove the link (the clone stays)
 #
 # Clones go to $VIDEO_TOOLS (default ~/video-tools/<name>). Skills are symlinked into $CLAUDE_SKILLS
-# (default ~/.claude/skills/<name>). Nothing else is installed: each tool's own dependencies are listed in
+# (default ~/.claude/skills/<name>). A pack (skill path ending in /*) links every skill folder in it. Nothing else is installed: each tool's own dependencies are listed in
 # VETTING.md and installed by you, when you choose. No remote script is executed by this file.
 set -euo pipefail
 export GIT_LFS_SKIP_SMUDGE=1   # do not pull large test media
@@ -43,7 +43,11 @@ for n in "${names[@]}"; do
   dest="$TOOLS/$name"
 
   if [[ $mode == uninstall ]]; then
-    if [[ -L $SKILLS/$name ]]; then rm "$SKILLS/$name"; echo "unlinked $SKILLS/$name"; else echo "no link at $SKILLS/$name"; fi
+    if [[ $skillpath == */\* ]]; then
+      for l in "$SKILLS"/*; do
+        [[ -L $l && $(readlink "$l") == "$dest/"* ]] && { rm "$l"; echo "unlinked $l"; }
+      done
+    elif [[ -L $SKILLS/$name ]]; then rm "$SKILLS/$name"; echo "unlinked $SKILLS/$name"; else echo "no link at $SKILLS/$name"; fi
     continue
   fi
 
@@ -61,7 +65,18 @@ for n in "${names[@]}"; do
   [[ $got == "$sha" ]] || { echo "commit mismatch in $dest: $got" >&2; exit 1; }
   echo "   checked out $dest at $sha"
 
-  if [[ $link == 1 && $skillpath != "-" ]]; then
+  if [[ $link == 1 && $skillpath == */\* ]]; then
+    mkdir -p "$SKILLS"
+    for src in "$dest/${skillpath%/\*}"/*/; do
+      src="${src%/}"; s="$(basename "$src")"
+      [[ -f $src/SKILL.md ]] || continue
+      if [[ -e $SKILLS/$s && ! -L $SKILLS/$s ]]; then
+        echo "   skip link: $SKILLS/$s exists and is not a link (move it aside first)" >&2
+      else
+        ln -sfn "$src" "$SKILLS/$s"; echo "   linked $SKILLS/$s -> $src"
+      fi
+    done
+  elif [[ $link == 1 && $skillpath != "-" ]]; then
     src="$dest/$skillpath"; src="${src%/.}"
     [[ -f $src/SKILL.md ]] || { echo "   no SKILL.md at $src" >&2; exit 1; }
     mkdir -p "$SKILLS"
@@ -96,6 +111,11 @@ for n in "${names[@]}"; do
     make-the-film)
       echo "   NOTE: a method, no code. Needs ffmpeg/ffprobe. Not for KYI or any character rig. No channel attached."
       echo "         Its companion colab-gpu (rented GPU) is NOT vetted: don't install it or rent compute without a yes." ;;
+    youtube-agent-skill)
+      echo "   NOTE: 11 skills, linked together (helpers import siblings). Drafts only: nothing posts or logs in."
+      echo "         No channel attached. Don't create ~/.claude/youtube/voice.md: one global voice would override"
+      echo "         each channel's own skill (hasthipeel-content, rupee-tales). Give the channel's voice per run."
+      echo "         /yt-viral: use a small manual list or vidIQ outliers, not yt-dlp at volume." ;;
     react-three-rapier)
       echo "   NOTE: a library; use it from npm (@react-three/rapier@2.2.0). See tools/physics/." ;;
   esac
