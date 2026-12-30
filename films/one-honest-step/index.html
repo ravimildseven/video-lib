@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One Honest Step</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 12px; bottom: 12px; font: 14px/1.4 system-ui, sans-serif; color: #fff;
+         background: rgba(0, 0, 0, .55); padding: 6px 10px; border-radius: 8px; }
+  #hud:empty { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------------------
+// 1. YOUR SCENE. Replace this part. Keep the contract:
+//    build(level) makes everything for that level. renderAt(t) poses it for
+//    time t in seconds. Same t and same level must give the same picture.
+// ---------------------------------------------------------------------------
+const DURATION = 18;                      // seconds, then it loops
+const LEVELS = [                          // index = level number
+  'Level 0: plain version',
+];
+
+// Seeded random numbers. Never use Math.random() or the clock in the scene.
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let x = a;
+  x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---- locked channel colours (never change these per level) ----
+const C = { cap: 0xd9a227, scarf: 0xf0641e, jacket: 0x1f2f57, pack: 0x12908e, flag: 0xffc52e, skin: 0xe9b48c, hair: 0x3b2417,
+            trousers: 0x3a4158, boot: 0x5b3a26, pole: 0x8a5a33, eye: 0x1d1a22,
+            snow: 0xc9dcf5, snowShade: 0x9db8e0, stone: 0x6f7f9f, stoneDark: 0x56658a, pine: 0x24504e, trunk: 0x4b3527,
+            sky: 0xf6bd8f, far: 0x9aa9d2, sun: 0xfff0c2 };
+
+// ---- the staircase: 24 steps up and away from the camera (-z), then a small summit ----
+const STEPS = 24, RISE = 0.26, RUN = 0.40, HALF = 1.4, TOP = STEPS * RISE, BACK = STEPS * RUN, SUMMIT = 2.6;
+const HIP = 0.50, LEG = 0.50;             // the boy is about 1.5 tall
+
+// ---- small maths helpers ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (t, a, b) => { const k = clamp((t - a) / (b - a)); return k * k * (3 - 2 * k); };   // 0 to 1, soft both ends
+
+// height of the snow (the stairs sit in a shallow trench)
+function ground(x, z) {
+  const ax = Math.abs(x);
+  let y = z > 0 ? 0 : z > -BACK ? -z * RISE / RUN : TOP;
+  const end = -(BACK + SUMMIT);
+  if (z < end) y -= (end - z) * 0.9;
+  y += lerp(-0.45, 0.10, ease(ax, 1.4, 1.75));
+  y -= Math.max(0, ax - 3) * 0.35 * ease(-z, 0, 4);
+  return y;
+}
+
+// ---------------------------------------------------------------------------
+// THE STORY: everything that moves, worked out from the time t alone.
+//   0-1   poster hold (the summit frame)     1-6   base, doubtful look up, one honest step
+//   6-12  climbing, back straightening       12-17 summit, flag up        17-18 end card hold
+// ---------------------------------------------------------------------------
+const POSTER = 15.8;
+function story(time) {
+  const t = time < 1 ? POSTER : time;
+  const s = { t, shot: t < 6 ? 1 : t < 12 ? 2 : 3, step: 0, yaw: 0, slump: 0, look: 0, flag: 0, sun: 0 };
+  if (s.shot === 1) {
+    s.step = ease(t, 4.7, 5.9);                                   // the one honest step
+    s.slump = 1 - 0.15 * ease(t, 4.4, 5.6);
+    s.look = 0.75 * ease(t, 1.7, 2.8) - 0.95 * ease(t, 3.5, 4.2) + 0.45 * ease(t, 4.3, 4.9);   // up, down, ahead
+    s.sun = 0.10 * ease(t, 1, 6);
+  } else if (s.shot === 2) {
+    s.step = 7 + 9 * clamp((t - 6) / 6);
+    s.slump = 0.85 * (1 - ease(t, 6.5, 11.5));
+    s.look = lerp(-0.15, 0.22, ease(t, 6.5, 11));
+    s.sun = lerp(0.15, 0.45, ease(t, 6, 12));
+  } else {
+    s.step = STEPS - 1 + ease(t, 12, 12.7);
+    s.yaw = Math.PI * ease(t, 12.6, 13.5);                        // turns round to face us
+    s.flag = ease(t, 13.6, 14.5);
+    s.look = 0.12 * s.flag;
+    s.sun = lerp(0.55, 1, ease(t, 12, 15.5));
+  }
+  return s;
+}
+
+// where the middle of the body is for a step count (0 = standing in front of step 1)
+function path(step) {
+  const onTop = clamp(step - (STEPS - 1));
+  return { y: step * RISE, z: 0.35 - step * RUN - 0.1 * clamp(step) - 0.45 * onTop };
+}
+
+let scene, camera, boy, sun, lvl;
+
+function build(level) {
+  lvl = level;
+  const rand = seeded(7);
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(C.sky);
+  camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
+
+  const mat = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
+  const box = (parent, w, h, d, c, x, y, z) => add(parent, new THREE.BoxGeometry(w, h, d), Array.isArray(c) ? c : mat(c), x, y, z);
+
+  // sun and far mountains
+  sun = add(scene, new THREE.CircleGeometry(7, 48), mat(C.sun));
+  for (const [x, z, r, h] of [[-62, -150, 52, 58], [-8, -190, 60, 46], [52, -160, 50, 62], [-120, -40, 50, 60], [-110, 30, 60, 48], [-130, -100, 60, 74]])
+    add(scene, new THREE.ConeGeometry(r, h, 4), mat(C.far), x, h / 2 - 26, z);
+
+  // snow
+  const nx = 60, nz = 120, W = 60, z0 = 14, z1 = -30, geo = new THREE.PlaneGeometry(1, 1, nx, nz), pos = geo.attributes.position;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const u = i / nx * 2 - 1, x = Math.sign(u) * Math.pow(Math.abs(u), 2) * W / 2, z = lerp(z1, z0, j / nz);
+    pos.setXYZ(j * (nx + 1) + i, x, ground(x, z), z);
+  }
+  const snowMat = mat(C.snowShade); snowMat.side = THREE.DoubleSide;
+  add(scene, geo, snowMat);
+
+  // stone steps: snow on top, stone in front
+  const side = mat(C.stoneDark), front = mat(C.stone), top = mat(C.snow), faces = [side, side, top, side, front, side];
+  for (let i = 0; i < STEPS; i++) box(scene, HALF * 2, RISE + 0.3, RUN, faces, 0, (i + 1) * RISE - (RISE + 0.3) / 2, -(i + 0.5) * RUN);
+  for (let i = 0; i <= STEPS; i++) box(scene, HALF * 2 + 0.04, 0.075, 0.06, C.snow, 0, (i + 1) * RISE - 0.0345 - (i === STEPS ? RISE : 0), -i * RUN + 0.01);   // snow lip, so each step reads from the front
+  box(scene, HALF * 2, 0.5, SUMMIT, faces, 0, TOP - 0.25, -BACK - SUMMIT / 2);
+
+  // pine trees: plain cones
+  const pines = [[-2.6, -0.4, 2.6], [2.5, -0.9, 2.9], [-3.4, -3.0, 3.2], [-2.7, -5.4, 2.8], [-4.4, -6.6, 3.4], [2.7, -8.6, 2.6], [-2.5, -8.6, 2.5], [-1.75, -11.6, 1.9], [2.0, -12.0, 2.1], [-5.2, -4.2, 3.4], [4.6, -0.6, 3.2]];
+  for (const [x, z, h] of pines) {
+    const y = ground(x, z), k = 0.9 + rand() * 0.2;
+    add(scene, new THREE.CylinderGeometry(0.09, 0.11, 0.6, 8), mat(C.trunk), x, y + 0.2, z);
+    add(scene, new THREE.ConeGeometry(h * 0.27, h * k, 8), mat(C.pine), x, y + 0.4 + h * k / 2, z);
+  }
+
+  // the boy: simple boxes. He faces -z (up the stairs); the cap peak and backpack are behind him (+z).
+  const node = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  boy = { root: node(scene, 0, 0, 0) };
+  boy.hips = node(boy.root, 0, HIP, 0);
+  boy.torso = node(boy.hips, 0, 0, 0);
+  box(boy.torso, 0.38, 0.44, 0.25, C.jacket, 0, 0.21, 0);
+  box(boy.torso, 0.34, 0.38, 0.18, C.pack, 0, 0.24, 0.215);
+  for (const s of [-1, 1]) box(boy.torso, 0.05, 0.36, 0.02, C.pack, s * 0.12, 0.24, -0.133);     // straps
+  box(boy.torso, 0.31, 0.10, 0.30, C.scarf, 0, 0.455, 0);
+  boy.tail = node(boy.torso, 0.13, 0.45, 0.12);
+  box(boy.tail, 0.10, 0.34, 0.04, C.scarf, 0, -0.17, 0.02);
+  boy.head = node(boy.torso, 0, 0.50, 0);
+  box(boy.head, 0.36, 0.34, 0.34, C.skin, 0, 0.17, 0);
+  box(boy.head, 0.385, 0.10, 0.365, C.hair, 0, 0.235, 0.004);
+  box(boy.head, 0.40, 0.16, 0.39, C.cap, 0, 0.345, 0);
+  box(boy.head, 0.28, 0.035, 0.20, C.cap, 0, 0.285, 0.28);                                      // peak, backwards
+  for (const s of [-1, 1]) box(boy.head, 0.04, 0.06, 0.01, C.eye, s * 0.08, 0.13, -0.173);
+  box(boy.head, 0.08, 0.018, 0.01, C.hair, 0, 0.055, -0.173);                                    // a small smile
+  for (const s of [-1, 1]) box(boy.head, 0.02, 0.03, 0.01, C.hair, s * 0.048, 0.068, -0.173);
+  boy.arms = [-1, 1].map((s) => { const a = node(boy.torso, s * 0.245, 0.39, 0);
+    box(a, 0.12, 0.34, 0.14, C.jacket, 0, -0.15, 0); box(a, 0.11, 0.09, 0.12, C.scarf, 0, -0.355, 0); return a; });
+  boy.legs = [-1, 1].map((s) => { const l = node(boy.hips, s * 0.105, 0, 0);
+    box(l, 0.15, LEG - 0.1, 0.17, C.trousers, 0, -(LEG - 0.1) / 2, 0); box(l, 0.16, 0.13, 0.26, C.boot, 0, -LEG + 0.065, -0.035); return l; });
+  // the flag: in the backpack while he climbs, in his hand at the summit
+  boy.flag = node(boy.torso, 0, 0, 0);
+  box(boy.flag, 0.025, 0.80, 0.025, C.pole, 0, 0.40, 0);
+  boy.cloth = box(boy.flag, 0.36, 0.22, 0.012, C.flag, 0, 0.68, 0);
+}
+
+function renderAt(time) {
+  const s = story(time % DURATION), p = path(s.step), swing = Math.sin(s.step * Math.PI) * (s.shot === 2 ? 1 : 0.6);
+
+  // body
+  boy.root.position.set(0, p.y, p.z); boy.root.rotation.y = s.yaw;
+  boy.hips.position.y = HIP;
+  boy.torso.rotation.x = -0.42 * s.slump - (s.shot === 2 ? 0.10 : 0);        // slumped forward, then upright
+  boy.head.rotation.x = -0.10 * s.slump + s.look - boy.torso.rotation.x * 0.55;
+  boy.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * swing * 0.55; });
+  const [left, right] = boy.arms;                                            // his left is -x when he faces -z
+  left.rotation.set(-swing * -0.5 + 0.30 * s.slump, 0, -0.10); right.rotation.set(-swing * 0.5 + 0.30 * s.slump, 0, 0.10);
+  boy.tail.rotation.x = -0.25 - 0.12 * Math.sin(time * 2.2);
+
+  // flag
+  if (s.shot === 3) {
+    right.rotation.set(lerp(0.75, 2.95, s.flag), 0, lerp(0.10, 0.12, s.flag));
+    if (boy.flag.parent !== right) right.add(boy.flag);
+    boy.flag.position.set(0, -0.36, 0);
+    boy.flag.rotation.set(lerp(-0.9, 0, s.flag) - right.rotation.x - boy.torso.rotation.x, 0, 0);
+    boy.cloth.position.x = 0.19;
+  } else {
+    if (boy.flag.parent !== boy.torso) boy.torso.add(boy.flag);
+    boy.flag.position.set(0.12, 0.22, 0.27); boy.flag.rotation.set(0.10, Math.PI / 2, 0);
+    boy.cloth.position.x = -0.19;
+  }
+
+  // camera: one slow push-in per beat, and he is bigger in each one. Feet stay above the lower third (text goes there).
+  const cam = { 1: [46, 8.1, 7.0, 1, 6], 2: [40, 6.3, 5.5, 6, 12], 3: [40, 5.7, 5.0, 12, 18] }[s.shot];
+  const d = lerp(cam[1], cam[2], clamp((s.t - cam[3]) / (cam[4] - cam[3])));
+  camera.fov = cam[0];
+  const eye = s.shot === 1 ? [0.9, 0.75, 0.35 + d] : s.shot === 2 ? [d * 0.97, p.y + 0.75, p.z + d * 0.2] : [-0.15, TOP + 0.42, path(STEPS).z + d];
+  const foot = s.shot === 1 ? [0.05, 0, 0.35] : s.shot === 2 ? [0, p.y, p.z] : [-0.03, TOP, path(STEPS).z];
+  camera.position.set(...eye); camera.up.set(0, 1, 0);
+  const far = Math.hypot(eye[0] - foot[0], eye[2] - foot[2]), down = Math.atan2(eye[1] - foot[1], far);
+  const pitch = Math.atan(Math.tan(camera.fov * Math.PI / 360) * (1 - 2 * 0.36)) - down;   // feet 36% up from the bottom
+  camera.lookAt(foot[0], eye[1] + Math.tan(pitch) * far, foot[2]);
+  camera.updateProjectionMatrix();
+
+  // the sun climbs through the story
+  const az = 0.125, el = lerp(-0.02, 0.235, s.sun);
+  sun.position.set(camera.position.x + Math.sin(az) * 185, camera.position.y + Math.tan(el) * 185, camera.position.z - Math.cos(az) * 185);
+  sun.lookAt(camera.position);
+}
+
+// ---------------------------------------------------------------------------
+// 2. THE HARNESS. Leave this part alone.
+//    ?level=N&t=S shows one still. No t = play. No level = highest level.
+//    In play mode the left and right arrow keys change the level.
+//    ?export=FPS is used by scripts/render.py to make the video.
+// ---------------------------------------------------------------------------
+const q = new URLSearchParams(location.search);
+const still = q.has('t');
+const top = LEVELS.length - 1;
+let level = q.has('level') ? +q.get('level') || 0 : top;
+if (level < 0 || level > top || level % 1) {   // a wrong level must be easy to spot in a picture
+  document.body.innerHTML = `<p style="margin:0;padding:24px;height:100%;background:#b00020;color:#fff;font:600 22px/1.4 system-ui,sans-serif">Level ${q.get('level')} does not exist. This page has levels 0 to ${top}.</p>`;
+  if (q.has('export')) fetch('/error', { method: 'POST', body: 'level' });   // tell render.py at once
+  throw new Error('level out of range');
+}
+
+const canvas = document.getElementById('c'), hud = document.getElementById('hud');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(still ? 1 : Math.min(devicePixelRatio, 2));
+
+function fit() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function label() { hud.textContent = `Level ${level} of ${top}: ${LEVELS[level]}   (arrow keys change level)`; }
+function draw(t) { renderAt(t); renderer.render(scene, camera); }
+
+build(level); fit();
+if (q.has('export')) {
+  // scripts/render.py opens the page like this: every frame is drawn for an exact time and sent back.
+  const fps = +q.get('export'), from = +(q.get('from') || 0), to = +(q.get('to') || Math.round(DURATION * fps));
+  hud.style.display = 'none'; renderer.setPixelRatio(1); fit();
+  for (let i = from; i < to; i++) {
+    draw(i / fps);
+    const frame = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+    await fetch('/frame/' + i, { method: 'POST', body: frame });
+  }
+  await fetch('/done', { method: 'POST' });
+} else if (still) {
+  hud.style.display = q.has('hud') ? '' : 'none'; label();
+  draw(+q.get('t') || 0);
+  document.documentElement.dataset.ready = '1';
+} else {
+  label();
+  addEventListener('resize', fit);
+  addEventListener('keydown', (e) => {
+    const next = e.key === 'ArrowRight' ? level + 1 : e.key === 'ArrowLeft' ? level - 1 : /^[0-9]$/.test(e.key) ? +e.key : level;
+    if (next !== level && next >= 0 && next <= top) { level = next; build(level); fit(); label(); }
+  });
+  const start = performance.now();
+  (function loop() { draw((performance.now() - start) / 1000); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>
