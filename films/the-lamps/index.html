@@ -33,6 +33,7 @@ const DURATION = 18;                      // seconds, then it loops
 const LEVELS = [                          // index = level number
   'Level 0: plain version',
   'Puppet warp: a skeleton inside the picture',
+  'Contact shadows: soft dark patches where things touch the snow',
 ];
 
 // Seeded random numbers. Never use Math.random() or the clock in the scene.
@@ -46,7 +47,7 @@ const ease = (t, a, b) => { const k = clamp((t - a) / (b - a)); return k * k * (
 
 // ---- colours: night, then morning. The boy's own colours come from his picture and are never changed per level. ----
 const PAL = { sky: [0x1b2a60, 0xf2a35c], snow: [0x566fb8, 0xc3d1f3], trail: [0x7089d0, 0xe9e6f7], pine: [0x12253f, 0x1d4a55], far: [0x2b3c78, 0x6d80bb],
-              trunk: [0x1c1a2c, 0x4b3527], post: [0x17182c, 0x33251f], tint: [0xc0c6ea, 0xfffaf5], sun: [0xffe9b0, 0xfff0c4] };
+              trunk: [0x1c1a2c, 0x4b3527], post: [0x17182c, 0x33251f], shade: [0x101d52, 0x2b468c], tint: [0xc0c6ea, 0xfffaf5], sun: [0xffe9b0, 0xfff0c4] };
 const VIOLET = new THREE.Color(0x6a62ae);                                    // the sky passes through violet between navy and gold
 const GLASS_OFF = new THREE.Color(0x4b5a90), GLASS_ON = new THREE.Color(0xffc74a);
 
@@ -185,7 +186,7 @@ const groundA = (x, z) => 0.0125 * Math.pow(Math.max(0, -z - 0.6), 1.6);
 const groundB = (x, z) => 0.10 * x + 0.012 * Math.pow(Math.max(0, -z - 1), 1.4);
 const LAMP_H = 0.95;
 
-let scene, camera, sets, boy, sun, mats, lampsA, lampsB;
+let scene, camera, sets, boy, sun, mats, lampsA, lampsB, trees, shades, boyShade;
 
 function build(level) {
   const rand = seeded(11);
@@ -211,7 +212,7 @@ function build(level) {
   sun = add(sets.a, new THREE.CircleGeometry(5.6, 48), mats.sun);
 
   // pine trees: one cone and a trunk each
-  const pine = (parent, x, y, z, h) => { add(parent, new THREE.CylinderGeometry(0.06, 0.08, 0.5, 6), mats.trunk, x, y + 0.15, z); add(parent, new THREE.ConeGeometry(h * 0.26, h, 7), mats.pine, x, y + 0.3 + h / 2, z); };
+  trees = []; const pine = (parent, x, y, z, h) => { trees.push({ parent, x, z, h }); add(parent, new THREE.CylinderGeometry(0.06, 0.08, 0.5, 6), mats.trunk, x, y + 0.15, z); add(parent, new THREE.ConeGeometry(h * 0.26, h, 7), mats.pine, x, y + 0.3 + h / 2, z); };
   const left = [[-2.4, -3], [-3.0, -5], [-2.9, -8], [-5.0, -9], [-4.6, -13], [-7.4, -16], [-6.0, -21], [-10, -26]], right = [[2.5, -3.6], [3.6, -6], [3.4, -9.5], [5.6, -11], [6.2, -16], [5.2, -20], [9.0, -24]];
   for (const [x, z] of [...left, ...right]) pine(sets.a, x, groundA(x, z), z, 2.0 + rand() * 1.0);
   for (let i = 0; i < 15; i++) { const x = -5 + i * 1.35 + rand() * 0.7, z = -2.2 - (i % 3) * 1.6 - rand(); pine(sets.b, x, groundB(x, z), z, 2.0 + rand() * 1.1); }
@@ -223,6 +224,20 @@ function build(level) {
   lampsA = [lamp(sets.a, -0.02 + REACH, 0, -0.14)];
   for (let k = 0; k < 17; k++) { const z = -2.4 - k * 1.5 - k * k * 0.085, x = trailX(z) + (k % 2 ? 1 : -1) * 0.66; lampsA.push(lamp(sets.a, x, groundA(x, z), z)); }
   lampsB = [-1.15, ...WALK.map((t) => walkX(t) + REACH), 5.75].map((x) => lamp(sets.b, x, groundB(x, -0.14), -0.14));
+
+  // contact shadows: a soft dark patch, darkest where the object meets the snow. Fixed ones for trees and posts, moving ones for his boots
+  shades = [];
+  if (level >= 2) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128);
+    for (let i = 0; i < 16384; i++) { const d = Math.hypot((i % 128) - 63.5, Math.floor(i / 128) - 63.5) / 63.5, k = clamp(1 - d); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255 * k * k * (3 - 2 * k); }
+    g.putImageData(im, 0, 0); const tex = new THREE.CanvasTexture(c);
+    const patch = (parent, x, z, rx, rz, a, ground) => { const geo = new THREE.PlaneGeometry(2 * rx, 2 * rz, 6, 6).rotateX(-Math.PI / 2), m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: a, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -1 }));
+      if (ground) { const q = geo.attributes.position; for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) + x, ground(q.getX(i) + x, q.getZ(i) + z) + 0.014, q.getZ(i) + z); }
+      m.renderOrder = 1; m.frustumCulled = false; parent.add(m); shades.push(m); return m; };
+    for (const t of trees) { const gr = t.parent === sets.a ? groundA : groundB; patch(t.parent, t.x, t.z, t.h * 0.40, t.h * 0.36, 0.60, gr); patch(t.parent, t.x, t.z, 0.20, 0.17, 0.70, gr); }
+    for (const [list, set, gr] of [[lampsA, sets.a, groundA], [lampsB, sets.b, groundB]]) for (const l of list) { const { x, z } = l.g.position; patch(set, x, z, 0.26, 0.24, 0.50, gr); patch(set, x, z, 0.10, 0.10, 0.75, gr); }
+    boyShade = { body: patch(scene, 0, 0, 0.74, 0.62, 0.5), feet: [0, 1].map(() => ({ wide: patch(scene, 0, 0, 0.32, 0.30, 0.7), core: patch(scene, 0, 0, 0.22, 0.15, 0.9) })) };
+  }
 
   // the boy
   boy = { root: new THREE.Group(), body: new THREE.Group(), layers: [], rig: level >= 1 }; scene.add(boy.root); boy.root.add(boy.body);
@@ -237,6 +252,7 @@ function build(level) {
   if (!boy.rig) { layer('whole', 1, 1, 5); return; }
   boy.far = layer('legA', 10, 46, 5.0); boy.far.dark = true; boy.arm = layer('arm', 26, 32, 5.1); boy.pelvis = layer('pelvis', 4, 4, 5.2); boy.collar = layer('collar', 6, 6, 5.31); boy.legB = layer('legB', 10, 46, 5.25); boy.legA = layer('legA', 10, 46, 5.3);
   boy.heads = { grin: layer('grin', 54, 58, 5.32), soft: layer('soft', 54, 58, 5.34) }; boy.eyes = {}; for (const n of ['soft_low', 'soft_half', 'soft_shut', 'grin_half', 'grin_shut']) boy.eyes[n] = layer(n, 26, 15, n[0] === 's' ? 5.35 : 5.33);
+  for (const l of [boy.far, boy.legA, boy.legB]) l.m.material.depthTest = false;      // so the snow never cuts the soles off his boots
   boy.trunk = layer('body', 44, 62, 5.4); boy.tail = layer('tail', 18, 18, 5.6);
   settleSprings();
 }
@@ -279,6 +295,14 @@ function renderAt(time) {
     boy.tail.set((x, y) => { const u = ((x - J.scarf[0]) * ax[0] + (y - J.scarf[1]) * ax[1]) / len / len, k = clamp(u, 0, 1.3), a = (still + trail) * ease(k, -0.15, 0.45) + wind * k * (0.13 * Math.sin(time * 5.2 - k * 3.4) + 0.06 * Math.sin(time * 8.7 - k * 5.0)); return rot(J.scarf, root, a, x, y); });
     // lantern hangs from his fist and swings
     boy.lantern.position.set((arm.fist[0] - CX) * U, (SOLE - arm.fist[1]) * U, 0.03); boy.lantern.rotation.z = swingL * side;
+  }
+
+  // his shadows: each boot has its own. Boot up = shadow wider and fainter; boot down = small and dark
+  shades.forEach((m) => m.material.color.copy(mats.shade.color));
+  if (shades.length) {
+    const spots = s.shot === 3 ? [{ x: s.x - 0.20, z: 0.05, y: p.hop }, { x: s.x + 0.28, z: 0.27, y: p.hop }] : p.feet.map((ft, i) => ({ x: ft.x + 0.02, z: i ? -0.03 : 0.03, y: ft.y })), tilt = inA ? 0 : 0.0997, lay = (m, x, z, a, k) => { m.position.set(x, floor(x) + 0.016, z); m.rotation.z = tilt; m.scale.setScalar(k); m.material.opacity = a; };
+    spots.forEach((q, i) => { const near = 1 / (1 + q.y / 0.03), ft = boyShade.feet[i]; lay(ft.wide, q.x, q.z, 0.72 * (0.3 + 0.7 * near), 1.25 - 0.25 * near); lay(ft.core, q.x, q.z, 0.95 * near, 1.2 - 0.2 * near); });
+    lay(boyShade.body, (spots[0].x + spots[1].x) / 2, 0.10, 0.52 / (1 + p.hop / 0.12), s.shot === 3 ? 1.1 : 0.85);
   }
 
   // camera: one slow push-in per beat, and he is bigger in each one. Feet stay above the lower third (text goes there).
