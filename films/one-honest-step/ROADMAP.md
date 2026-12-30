@@ -1,4 +1,4 @@
-# One Honest Step: keyword roadmap (list approved Dec 30, 2026)
+# One Honest Step: keyword roadmap (PARKED Dec 30, 2026 at Level 0: the channel already has a climb episode)
 
 18 s, 1080x1920. Locked colours: mustard cap, orange scarf, navy jacket, teal backpack, gold flag, warm sunrise on
 blue snow.
