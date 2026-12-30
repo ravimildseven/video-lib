@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The Lamps: character match test</title>
+<style>html,body{margin:0;height:100%;background:#0b1020;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }</script>
+</head><body><canvas id="c"></canvas><script type="module">
+// ONE TEST STILL, not a level: does the channel's real boy sit naturally in a three.js world?
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+const seeded = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; };
+const rand = seeded(11), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (x, a, b) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+const hash = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), a), lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b) * 2 - 1; };
+const fbm = (x, y, n = 4) => { let s = 0, a = 0.5; for (let k = 0; k < n; k++) { s += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 9; a *= 0.5; } return s; };
+
+const pathX = (z) => -0.1 + Math.sin(-z * 0.26 + 0.25) * smooth(-z, 0.5, 9) * (1.0 + -z * 0.05) - smooth(-z, 2, 14) * 0.5;
+const ground = (x, z) => { const d = Math.abs(x - pathX(z)), off = smooth(d, 0.45, 1.5);
+  let y = 0.0125 * Math.pow(Math.max(0, -z - 0.6), 1.6);
+  y += off * (0.16 + 0.35 * fbm(x * 0.5, z * 0.5) * smooth(-z, -3, 6) + Math.max(0, d - 2) * 0.05) + 0.02 * fbm(x * 3, z * 3);
+  return y; };
+
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 600);
+camera.position.set(0.05, 0.92, 5.35); camera.lookAt(0.05, 0.58, 0); 
+scene.fog = new THREE.FogExp2(0x3f5796, 0.0135);
+
+// sky: navy to gold, sun low on the left like the light in his picture
+const sunDir = new THREE.Vector3(-0.105, 0.128, -1).normalize();
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { s: { value: sunDir } },
+  vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec3 d; uniform vec3 s; float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  void main(){ vec3 v=normalize(d); float e=v.y; float a=max(dot(v,normalize(s)),0.);
+    vec3 c=mix(vec3(1.0,.46,.12),vec3(.60,.30,.24),smoothstep(.10,.20,e)); c=mix(c,vec3(.10,.15,.36),smoothstep(.17,.30,e)); c=mix(c,vec3(.03,.05,.17),smoothstep(.28,.5,e)); c=mix(c*vec3(.55,.62,.95),c,smoothstep(.55,1.,a*a*a*a*a*a));
+    float cl=n(vec2(v.x*7.,e*34.))*.6+n(vec2(v.x*17.,e*80.))*.4; c=mix(c,c*1.25+vec3(.22,.08,.02),smoothstep(.52,.8,cl)*smoothstep(.06,.14,e)*(1.-smoothstep(.22,.36,e)));
+    c=pow(max(c,0.),vec3(1.9)); c+=vec3(1.,.42,.08)*pow(a,45.)*.55+vec3(1.,.62,.22)*pow(a,700.)*.55+vec3(1.,.85,.5)*smoothstep(.99945,.9996,a)*1.6; gl_FragColor=vec4(c,1.); }` })));
+
+// mountains: jagged ridges, with the channel's one pointed peak
+function ridge(z, base, amp, peak, col, snow, seed) {
+  const nx = 240, ny = 40, g = new THREE.PlaneGeometry(1, 1, nx, ny), p = g.attributes.position, W = -z * 1.5, c = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const x = (i / nx - 0.5) * W, up = 1 - j / ny; let top = base + amp * (0.55 + fbm(x / W * 9 + seed, seed, 5) * 1.3);
+    if (peak) top = Math.max(top, peak[1] * (1 - Math.pow(Math.abs(x - peak[0]) / peak[2], 0.8)) + amp * 0.5 * fbm(x / W * 26, 3, 4));
+    const y = top * up, fold = fbm(x / W * 26 + up * 3, up * 7 + seed, 5);
+    p.setXYZ(j * (nx + 1) + i, x, y, z + (1 - up) * W * 0.22 + fold * W * 0.05);
+    const s = smooth(up + fold * 0.7, snow - 0.1, snow + 0.12), k = new THREE.Color(col).lerp(new THREE.Color(0xdfe8ff), s * 0.85).lerp(new THREE.Color(0x4a5f9c), z < -100 ? 0.55 : 0.25); c.push(k.r, k.g, k.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, fog: false, flatShading: true })));
+}
+ridge(-120, 11, 9, null, 0x27355f, 0.45, 5.2); ridge(-84, 7, 5, [8.5, 24, 17], 0x1f2c55, 0.52, 1.7);
+
+// snow
+{ const nx = 260, nz = 420, g = new THREE.PlaneGeometry(1, 1, nx, nz), p = g.attributes.position;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const k = j / nz, z = 7 - 62 * Math.pow(1 - k, 1.7) , w = 4 + (7 - z) * 0.75, u = i / nx * 2 - 1, x = u * w; p.setXYZ(j * (nx + 1) + i, x, ground(x, z), z); }
+  g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xdfe9ff, roughness: 0.92, side: THREE.DoubleSide })); m.receiveShadow = true; scene.add(m); }
+
+// pines: tiers with snow, drawn many times
+{ const parts = [], geo = new THREE.BufferGeometry(), P = [], Cc = []; const tiers = 9;
+  for (let t = 0; t < tiers; t++) { const r = 0.27 * (1 - t / (tiers + 0.4)), y0 = 0.08 + t * 0.1, h = 0.19, n = 22;
+    for (let i = 0; i < n; i++) { const q = (k) => { const a = k / n * Math.PI * 2 + t, rr = r * (k % 2 ? 0.66 : 1.12); return [Math.cos(a) * rr, y0 - (k % 2 ? -0.02 : 0.045), Math.sin(a) * rr]; }; const a = q(i), b = q(i + 1), top = [0, y0 + h, 0], mid = (v) => [v[0] * 0.62, lerp(v[1], y0 + h, 0.42), v[2] * 0.62];
+      const g = [0.012, 0.040, 0.050], s = [0.42, 0.52, 0.72], g2 = [0.025, 0.07, 0.085]; P.push(...b, ...a, ...mid(a), ...b, ...mid(a), ...mid(b), ...mid(b), ...mid(a), ...top); Cc.push(...g, ...g, ...g2, ...g, ...g2, ...g2, ...(i % 3 ? s : g2), ...(i % 3 === 1 ? s : g2), ...s); } }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); geo.computeVertexNormals();
+  const spots = []; for (let k = 0; k < 2600 && spots.length < 620; k++) { const z = -4.5 - Math.pow(rand(), 0.8) * 44, x = pathX(z) + (rand() < 0.5 ? -1 : 1) * (1.5 + -z * 0.085 + Math.pow(rand(), 1.4) * (4 - z * 0.45)); if (noise(x * 0.3, z * 0.3) > -0.35) spots.push([x, z]); }
+  spots.push([-2.35, -3.0], [2.45, -3.6]);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), spots.length), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  spots.forEach(([x, z], i) => { const h = (1.3 + rand() * 1.5) * (0.75 + 0.25 * smooth(-z, 2, 14)); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28); m.compose(new THREE.Vector3(x, ground(x, z) - 0.12, z), q, new THREE.Vector3(h * 0.9, h, h * 0.9)); im.setMatrixAt(i, m); });
+  im.castShadow = im.receiveShadow = true; scene.add(im); }
+
+// soft round glow
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const dark = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.6, metalness: 0.4 }), fire = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.62, 0.22).multiplyScalar(2.6), fog: false });
+function lantern(s) { const g = new THREE.Group(), add = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.position.y = y; g.add(o); return o; };
+  add(new THREE.CylinderGeometry(0.5 * s, 0.56 * s, 0.16 * s, 8), dark, 0.08 * s); add(new THREE.CylinderGeometry(0.33 * s, 0.38 * s, 0.95 * s, 16), fire, 0.62 * s); add(new THREE.ConeGeometry(0.6 * s, 0.42 * s, 8), dark, 1.3 * s); add(new THREE.TorusGeometry(0.13 * s, 0.035 * s, 8, 20), dark, 1.6 * s);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.6, o = add(new THREE.BoxGeometry(0.07 * s, 1.0 * s, 0.07 * s), dark, 0.62 * s); o.position.x = Math.cos(a) * 0.45 * s; o.position.z = Math.sin(a) * 0.45 * s; } return g; }
+function glow(x, y, z, size, o) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff9a3c, blending: THREE.AdditiveBlending, transparent: true, opacity: o, depthWrite: false, fog: false })); sp.position.set(x, y, z); sp.scale.setScalar(size); scene.add(sp); }
+// the trail of lamps
+for (let k = 0; k < 18; k++) { const z = -2.2 - k * 1.5 - k * k * 0.085, side = k % 2 ? 1 : -1, x = pathX(z) + side * 0.62, y = ground(x, z), H = 0.72;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, H, 8), dark); post.position.set(x, y + H / 2 - 0.05, z); post.castShadow = true; scene.add(post);
+  const l = lantern(0.15); l.position.set(x, y + H - 0.05, z); scene.add(l); glow(x, y + H + 0.05, z, 0.8 + k * 0.05, 0.5);
+  if (k < 11) { const p = new THREE.PointLight(0xffa02c, 2.6 + k * 0.5, 7, 1.7); p.position.set(x, y + H + 0.1, z + 0.1); scene.add(p); } }
+
+// the world's light
+scene.add(new THREE.HemisphereLight(0x4a7be0, 0x16275c, 0.75));
+const sun = new THREE.DirectionalLight(0xffa34a, 0.9); sun.position.copy(sunDir).multiplyScalar(40).add(new THREE.Vector3(-9, 3, 0)); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 90 }); scene.add(sun);
+
+const moon = new THREE.DirectionalLight(0xa9c2ff, 0.9); moon.position.set(6, 9, 8); scene.add(moon);
+
+// THE BOY: his real picture on a card, a soft shadow under his boots, and a real shadow on the snow
+const tex = await new THREE.TextureLoader().loadAsync('art/boy-test.png'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+const PX = 1.78 / 1670, BW = 980 * PX, BH = 1670 * PX, X = 0.10, Y = ground(X, 0) - 0.095, boyMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false, color: new THREE.Color(0.93, 0.89, 0.95) });
+const boy = new THREE.Mesh(new THREE.PlaneGeometry(BW, BH), boyMat); boy.position.set(X, Y + BH / 2, 0); boy.renderOrder = 5; scene.add(boy);
+const caster = new THREE.Mesh(boy.geometry, new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); caster.position.copy(boy.position); caster.castShadow = true; scene.add(caster);
+const at = (px, py) => [X + (px - 490) * PX, Y + BH - py * PX];
+const shadeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(10,14,40,.95)'); r.addColorStop(0.45, 'rgba(10,14,40,.5)'); r.addColorStop(1, 'rgba(10,14,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+for (const [px, py, w, d] of [[215, 1625, 0.46, 0.22], [760, 1640, 0.36, 0.26], [490, 1620, 1.1, 0.5]]) { const [x, y] = at(px, py), s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, opacity: w > 1 ? 0.45 : 0.9, fog: false })); s.rotation.x = -Math.PI / 2; s.position.set(x, ground(x, 0.02) + 0.012, 0.05); s.renderOrder = 3; scene.add(s); }
+// lantern in his hand, behind the fingers
+{ const [x, y] = at(246, 326), l = lantern(0.155); l.position.set(x, y, -0.09); l.rotation.set(0.05, 0.3, -0.10); scene.add(l); glow(x, y + 0.1, -0.2, 1.15, 0.55); const p = new THREE.PointLight(0xffa02c, 1.6, 6, 1.6); p.position.set(x - 0.05, y + 0.1, 0.35); scene.add(p); }
+// flakes
+{ const n = 420, P = []; for (let i = 0; i < n; i++) { const z = 4.2 - rand() * 16; P.push((rand() - 0.5) * (3 + (6 - z) * 0.5), rand() * 5 - 0.3, z); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, size: 0.045, transparent: true, depthWrite: false, opacity: 0.8, color: 0xffe9d0 }))); }
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
+comp.setSize(innerWidth, innerHeight); comp.addPass(new RenderPass(scene, camera)); comp.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.34, 0.5, 1.0)); comp.addPass(new OutputPass()); comp.render();
+document.documentElement.dataset.ready = '1';
+</script></body></html>

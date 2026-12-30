@@ -13,6 +13,7 @@ what=$1; project=$(cd "$2" && pwd); shift 2
 tmp=$(mktemp -d /tmp/anyidea-XXXXXX); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/p/vendor" "$tmp/tmp"
 sed 's#https://cdn.jsdelivr.net/npm/three@0.187.0/#./vendor/#g' "$project/index.html" > "$tmp/p/index.html"
+[ -d "$project/art" ] && cp -r "$project/art" "$tmp/p/art"
 cp -r "$THREE_DIR/build" "$tmp/p/vendor/build"; mkdir -p "$tmp/p/vendor/examples"; cp -r "$THREE_DIR/examples/jsm" "$tmp/p/vendor/examples/jsm"
 # no graphics card here: ask the browser for software WebGL (its sandbox stays on)
 printf '#!/bin/sh\nexec "%s" --use-angle=swiftshader --enable-unsafe-swiftshader "$@"\n' \
