@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Lamps</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101014; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 12px; bottom: 12px; font: 14px/1.4 system-ui, sans-serif; color: #fff;
+         background: rgba(0, 0, 0, .55); padding: 6px 10px; border-radius: 8px; }
+  #hud:empty { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------------------
+// 1. YOUR SCENE. Replace this part. Keep the contract:
+//    build(level) makes everything for that level. renderAt(t) poses it for
+//    time t in seconds. Same t and same level must give the same picture.
+// ---------------------------------------------------------------------------
+const DURATION = 18;                      // seconds, then it loops
+const LEVELS = [                          // index = level number
+  'Level 0: plain version',
+];
+
+// Seeded random numbers. Never use Math.random() or the clock in the scene.
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let x = a;
+  x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---- small maths helpers ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (t, a, b) => { const k = clamp((t - a) / (b - a)); return k * k * (3 - 2 * k); };   // 0 to 1, soft both ends
+
+// ---- colours: night, then morning. The boy's own colours come from his picture and are never changed per level. ----
+const PAL = { sky: [0x1b2a60, 0xf2a35c], snow: [0x566fb8, 0xc3d1f3], trail: [0x7089d0, 0xe9e6f7], pine: [0x12253f, 0x1d4a55], far: [0x2b3c78, 0x6d80bb],
+              trunk: [0x1c1a2c, 0x4b3527], post: [0x17182c, 0x33251f], tint: [0x9aa6dc, 0xfffaf5], sun: [0xffe9b0, 0xfff0c4] };
+const VIOLET = new THREE.Color(0x6a62ae);                                    // the sky passes through violet between navy and gold
+const GLASS_OFF = new THREE.Color(0x4b5a90), GLASS_ON = new THREE.Color(0xffc74a);
+
+// ---- the boy's pictures (poses). For now one picture stands in for every pose. ----
+const ART = { raise: { src: 'art/boy-raise.png', w: 980, h: 1670, tall: 1.78, foot: [490, 1632], hand: [246, 326] } };
+for (const a of Object.values(ART)) { a.tex = await new THREE.TextureLoader().loadAsync(a.src); a.tex.colorSpace = THREE.SRGBColorSpace; a.tex.anisotropy = 8; }
+
+// ---------------------------------------------------------------------------
+// THE STORY: everything that moves, worked out from the time t alone.
+//   0-1   poster hold (the glowing trail)    1-6   dark, doubtful, lights one lamp
+//   6-12  walks, lights the next, the next   12-17 looks back, the whole trail glows, sun up   17-18 end card hold
+// ---------------------------------------------------------------------------
+const POSTER = 16.2, FIRST = 4.6, WALK = [7.5, 9.5, 11.5], WAVE = 12.7;     // when lamps catch
+function story(time) {
+  const t = time < 1 ? POSTER : time, s = { t, shot: t < 6 ? 1 : t < 12 ? 2 : 3 };
+  if (s.shot === 1) { s.x = lerp(-0.55, -0.02, ease(t, 3.4, 4.3)); s.step = 2 * ease(t, 3.4, 4.3); s.lean = 0.05 * ease(t, 1.6, 2.6) - 0.05 * ease(t, 3.2, 3.6) - 0.10 * (ease(t, 4.2, 4.6) - ease(t, 5.0, 5.5)); s.day = 0.10 * ease(t, 4.6, 6); s.sun = 0; }
+  else if (s.shot === 2) { s.x = 1.5 * (t - 6) - 0.6; s.step = 2 * (t - 6); s.lean = -0.04; s.day = lerp(0.16, 0.5, ease(t, 6, 12)); s.sun = 0; }
+  else { s.x = -0.18; s.step = 0; s.lean = 0.03 * Math.sin((t - 12) * 1.7); s.day = lerp(0.55, 1, ease(t, 12, 15.5)); s.sun = ease(t, 12.2, 16.2); }
+  return s;
+}
+
+// ---- set A: the long trail up to the mountain (first and last beat). Set B: walking past the lamps (middle beat). ----
+const trailX = (z) => -0.1 + Math.sin(-z * 0.26 + 0.25) * ease(-z, 0.5, 9) * (1.0 - z * 0.05) - ease(-z, 2, 14) * 0.5;
+const groundA = (x, z) => 0.0125 * Math.pow(Math.max(0, -z - 0.6), 1.6);
+const groundB = (x, z) => 0.10 * x + 0.012 * Math.pow(Math.max(0, -z - 1), 1.4);
+const LAMP_H = 0.95;
+
+let scene, camera, sets, boy, sun, mats, lampsA, lampsB;
+
+function build(level) {
+  const rand = seeded(11);
+  scene = new THREE.Scene(); scene.background = new THREE.Color();
+  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 600);
+  mats = {}; for (const k in PAL) mats[k] = new THREE.MeshBasicMaterial({ color: PAL[k][1], side: THREE.DoubleSide });
+  const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
+  sets = { a: new THREE.Group(), b: new THREE.Group() }; scene.add(sets.a, sets.b);
+
+  // snow: a smooth sheet for each set, and the trail as a paler ribbon
+  const sheet = (parent, m, nx, nz, at) => { const g = new THREE.PlaneGeometry(1, 1, nx, nz), p = g.attributes.position;
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) p.setXYZ(j * (nx + 1) + i, ...at(i / nx * 2 - 1, j / nz)); add(parent, g, m); };
+  const depth = (k) => 7 - 62 * Math.pow(1 - k, 1.7);
+  sheet(sets.a, mats.snow, 40, 120, (u, k) => { const z = depth(k), x = u * (4 + (7 - z) * 0.75); return [x, groundA(x, z), z]; });
+  sheet(sets.a, mats.trail, 2, 160, (u, k) => { const z = depth(k), x = trailX(z) + u * 0.5; return [x, groundA(x, z) + 0.012, z]; });
+  sheet(sets.b, mats.snow, 60, 40, (u, k) => { const z = 5 - 30 * Math.pow(1 - k, 1.5), x = 4 + u * 26; return [x, groundB(x, z), z]; });
+  sheet(sets.b, mats.trail, 60, 2, (u, k) => { const z = 0.45 - k * 0.9, x = 4 + u * 26; return [x, groundB(x, z) + 0.012, z]; });
+
+  // far mountains and the sun: plain cones and a circle
+  const peak = (parent, x, y, z, r, h) => add(parent, new THREE.ConeGeometry(r, h, 4), mats.far, x, y + h / 2, z);
+  peak(sets.a, 9.5, -4, -92, 17, 29); peak(sets.a, -14, -4, -110, 30, 20); peak(sets.a, 34, -4, -110, 30, 24); peak(sets.a, -44, -4, -110, 30, 24);
+  for (const [x, h] of [[-26, 20], [-6, 26], [16, 18], [32, 27], [52, 20]]) peak(sets.b, x, -3, -60, h * 0.8, h);
+  sun = add(sets.a, new THREE.CircleGeometry(5.6, 48), mats.sun);
+
+  // pine trees: one cone and a trunk each
+  const pine = (parent, x, y, z, h) => { add(parent, new THREE.CylinderGeometry(0.06, 0.08, 0.5, 6), mats.trunk, x, y + 0.15, z); add(parent, new THREE.ConeGeometry(h * 0.26, h, 7), mats.pine, x, y + 0.3 + h / 2, z); };
+  const left = [[-2.4, -3], [-3.0, -5], [-2.9, -8], [-5.0, -9], [-4.6, -13], [-7.4, -16], [-6.0, -21], [-10, -26]], right = [[2.5, -3.6], [3.6, -6], [3.4, -9.5], [5.6, -11], [6.2, -16], [5.2, -20], [9.0, -24]];
+  for (const [x, z] of [...left, ...right]) pine(sets.a, x, groundA(x, z), z, 2.0 + rand() * 1.0);
+  for (let i = 0; i < 15; i++) { const x = -5 + i * 1.35 + rand() * 0.7, z = -2.2 - (i % 3) * 1.6 - rand(); pine(sets.b, x, groundB(x, z), z, 2.0 + rand() * 1.1); }
+
+  // lamps: a post, a block of glass, a roof
+  const glass = () => new THREE.MeshBasicMaterial({ color: GLASS_OFF.clone() });
+  const head = (parent, s, m) => { add(parent, new THREE.BoxGeometry(0.9 * s, 0.14 * s, 0.9 * s), mats.post, 0, 0.07 * s, 0); add(parent, new THREE.BoxGeometry(0.72 * s, 0.95 * s, 0.72 * s), m, 0, 0.6 * s, 0); add(parent, new THREE.ConeGeometry(0.72 * s, 0.42 * s, 4), mats.post, 0, 1.28 * s, 0).rotation.y = Math.PI / 4; };
+  const lamp = (parent, x, y, z) => { const g = new THREE.Group(), m = glass(); g.position.set(x, y, z); parent.add(g); add(g, new THREE.BoxGeometry(0.05, LAMP_H + 0.2, 0.05), mats.post, 0, LAMP_H / 2 - 0.1, 0); const h = new THREE.Group(); h.position.y = LAMP_H; g.add(h); head(h, 0.17, m); return { g, h, m }; };
+  lampsA = [lamp(sets.a, 0.78, groundA(0.78, -0.35), -0.35)];
+  for (let k = 0; k < 17; k++) { const z = -2.4 - k * 1.5 - k * k * 0.085, x = trailX(z) + (k % 2 ? 1 : -1) * 0.66; lampsA.push(lamp(sets.a, x, groundA(x, z), z)); }
+  lampsB = [-3.3, ...WALK.map((t) => 1.5 * (t - 6) - 0.6 + 0.62), 11.2].map((x) => lamp(sets.b, x, groundB(x, -0.5), -0.5));
+
+  // the boy: his picture on a flat card that always faces the camera, with a small lantern behind his fingers
+  const a = ART.raise, px = a.tall / a.h; boy = { root: new THREE.Group(), body: new THREE.Group() }; scene.add(boy.root); boy.root.add(boy.body);
+  boy.mat = new THREE.MeshBasicMaterial({ map: a.tex, transparent: true, side: THREE.DoubleSide });
+  const at = (x, y) => [(x - a.foot[0]) * px, (a.foot[1] - y) * px];
+  const card = add(boy.body, new THREE.PlaneGeometry(a.w * px, a.h * px), boy.mat, ...at(a.w / 2, a.h / 2), 0); card.renderOrder = 5;
+  boy.lantern = new THREE.Group(); boy.lantern.position.set(...at(...a.hand), -0.10); boy.body.add(boy.lantern); boy.glass = glass(); boy.glass.color.copy(GLASS_ON); head(boy.lantern, 0.17, boy.glass);
+}
+
+function renderAt(time) {
+  const s = story(time % DURATION), t = s.t, inA = s.shot !== 2;
+  sets.a.visible = inA; sets.b.visible = !inA;
+
+  // night to morning
+  for (const k in PAL) mats[k].color.set(PAL[k][0]).lerp(new THREE.Color(PAL[k][1]), s.day);
+  mats.sky.color.set(PAL.sky[0]).lerp(VIOLET, clamp(s.day * 2)).lerp(new THREE.Color(PAL.sky[1]), clamp(s.day * 2 - 1));
+  scene.background.copy(mats.sky.color); boy.mat.color.copy(mats.tint.color);
+
+  // lamps catch one by one
+  lampsA.forEach((l, i) => { const on = s.shot === 1 ? (i === 0 ? ease(t, FIRST, FIRST + 0.25) : 0) : i === 0 ? 1 : ease(t, WAVE + i * 0.11, WAVE + i * 0.11 + 0.25); l.m.color.copy(GLASS_OFF).lerp(GLASS_ON, on); });
+  lampsB.forEach((l, i) => { const on = i === 0 ? 1 : i > WALK.length ? 0 : ease(t, WALK[i - 1], WALK[i - 1] + 0.25); l.m.color.copy(GLASS_OFF).lerp(GLASS_ON, on); });
+
+  // the boy: slides along, bobs with each step, leans
+  const ground = inA ? groundA(s.x, 0) : groundB(s.x, 0), bob = Math.abs(Math.sin(s.step * Math.PI)) * 0.055;
+  boy.root.position.set(s.x, ground + bob, 0);
+  boy.body.scale.x = s.shot === 3 ? 1 : -1;                                   // he faces the way he walks
+  boy.body.rotation.z = s.lean + Math.sin(s.step * Math.PI) * 0.035;
+
+  // camera: one slow push-in per beat, and he is bigger in each one. Feet stay above the lower third (text goes there).
+  const cam = { 1: [9.0, 8.1, 1, 6], 2: [6.9, 6.1, 6, 12], 3: [5.7, 5.05, 12, 18] }[s.shot], d = lerp(cam[0], cam[1], clamp((t - cam[2]) / (cam[3] - cam[2])));
+  const fx = s.shot === 1 ? 0.12 : s.shot === 2 ? s.x + 0.35 : 0.02, fy = inA ? 0 : ground, up = s.shot === 1 ? 1.25 : 0.92;
+  camera.position.set(fx, fy + up, d);
+  const pitch = Math.atan(Math.tan(camera.fov * Math.PI / 360) * (1 - 2 * 0.36)) - Math.atan2(up, d);
+  camera.lookAt(fx, fy + up + Math.tan(pitch) * d, 0);
+  boy.root.rotation.y = 0;
+  sun.position.set(-14.5, lerp(-3, 20.5, s.sun), -108); sun.lookAt(camera.position);
+}
+
+// ---------------------------------------------------------------------------
+// 2. THE HARNESS. Leave this part alone.
+//    ?level=N&t=S shows one still. No t = play. No level = highest level.
+//    In play mode the left and right arrow keys change the level.
+//    ?export=FPS is used by scripts/render.py to make the video.
+// ---------------------------------------------------------------------------
+const q = new URLSearchParams(location.search);
+const still = q.has('t');
+const top = LEVELS.length - 1;
+let level = q.has('level') ? +q.get('level') || 0 : top;
+if (level < 0 || level > top || level % 1) {   // a wrong level must be easy to spot in a picture
+  document.body.innerHTML = `<p style="margin:0;padding:24px;height:100%;background:#b00020;color:#fff;font:600 22px/1.4 system-ui,sans-serif">Level ${q.get('level')} does not exist. This page has levels 0 to ${top}.</p>`;
+  if (q.has('export')) fetch('/error', { method: 'POST', body: 'level' });   // tell render.py at once
+  throw new Error('level out of range');
+}
+
+const canvas = document.getElementById('c'), hud = document.getElementById('hud');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(still ? 1 : Math.min(devicePixelRatio, 2));
+
+function fit() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function label() { hud.textContent = `Level ${level} of ${top}: ${LEVELS[level]}   (arrow keys change level)`; }
+function draw(t) { renderAt(t); renderer.render(scene, camera); }
+
+build(level); fit();
+if (q.has('export')) {
+  // scripts/render.py opens the page like this: every frame is drawn for an exact time and sent back.
+  const fps = +q.get('export'), from = +(q.get('from') || 0), to = +(q.get('to') || Math.round(DURATION * fps));
+  hud.style.display = 'none'; renderer.setPixelRatio(1); fit();
+  for (let i = from; i < to; i++) {
+    draw(i / fps);
+    const frame = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+    await fetch('/frame/' + i, { method: 'POST', body: frame });
+  }
+  await fetch('/done', { method: 'POST' });
+} else if (still) {
+  hud.style.display = q.has('hud') ? '' : 'none'; label();
+  draw(+q.get('t') || 0);
+  document.documentElement.dataset.ready = '1';
+} else {
+  label();
+  addEventListener('resize', fit);
+  addEventListener('keydown', (e) => {
+    const next = e.key === 'ArrowRight' ? level + 1 : e.key === 'ArrowLeft' ? level - 1 : /^[0-9]$/.test(e.key) ? +e.key : level;
+    if (next !== level && next >= 0 && next <= top) { level = next; build(level); fit(); label(); }
+  });
+  const start = performance.now();
+  (function loop() { draw((performance.now() - start) / 1000); requestAnimationFrame(loop); })();
+}
+</script>
+</body>
+</html>

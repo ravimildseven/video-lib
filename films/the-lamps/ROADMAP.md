@@ -12,7 +12,7 @@ jacket with orange mountain badge, teal backpack with a gold pennant, dark grey 
 
 | # | Keyword | Plain meaning | Weight | Status |
 |---|---|---|---|---|
-| 0 | Plain version | Flat colours, simple shapes, the boy as a flat cut-out, full 18 s movement | light | approved word, not built |
+| 0 | Plain version | Flat colours, simple shapes, the boy as a flat cut-out, full 18 s movement | light | built, waiting for approval |
 | 1 | Puppet warp | A picture that bends like a puppet | light | approved word, not built |
 | 2 | Contact shadows | The dark patch where feet meet snow | light | approved word, not built |
 | 3 | Noise displacement | Surfaces pushed in and out unevenly | medium | approved word, not built |
