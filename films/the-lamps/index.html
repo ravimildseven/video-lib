@@ -58,7 +58,7 @@ const ART = {
   tail: { src: 'art/tail.png', box: [220, 590, 500, 870] }, legA: { src: 'art/legA.png', box: [140, 900, 530, 1580] }, legB: { src: 'art/legB.png', box: [440, 900, 870, 1620] },
   pelvis: { src: 'art/pelvis.png', box: [320, 900, 660, 1100] }, soft: { src: 'art/head_soft.png', box: [320, 60, 860, 640] }, grin: { src: 'art/head_grin.png', box: [320, 60, 860, 640] },
   collar: { src: 'art/collar.png', box: [420, 480, 700, 600] } };
-for (const n of ['soft_low', 'soft_half', 'soft_shut', 'grin_half', 'grin_shut']) ART[n] = { src: `art/${n}.png`, box: [430, 270, 690, 420] };      // eyelids part-way and closed
+for (const src of ['art/soft_low.png', 'art/soft_half.png', 'art/soft_shut.png', 'art/grin_half.png', 'art/grin_shut.png'].entries()) ART[['soft_low', 'soft_half', 'soft_shut', 'grin_half', 'grin_shut'][src[0]]] = { src: src[1], box: [430, 270, 690, 420] };      // eyelids part-way and closed
 for (const a of Object.values(ART)) { a.tex = await new THREE.TextureLoader().loadAsync(a.src); a.tex.colorSpace = THREE.SRGBColorSpace; a.tex.anisotropy = 8; }
 
 // ---------------------------------------------------------------------------
