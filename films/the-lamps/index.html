@@ -32,6 +32,7 @@ import * as THREE from 'three';
 const DURATION = 18;                      // seconds, then it loops
 const LEVELS = [                          // index = level number
   'Level 0: plain version',
+  'Puppet warp: a skeleton inside the picture',
 ];
 
 // Seeded random numbers. Never use Math.random() or the clock in the scene.
@@ -49,8 +50,14 @@ const PAL = { sky: [0x1b2a60, 0xf2a35c], snow: [0x566fb8, 0xc3d1f3], trail: [0x7
 const VIOLET = new THREE.Color(0x6a62ae);                                    // the sky passes through violet between navy and gold
 const GLASS_OFF = new THREE.Color(0x4b5a90), GLASS_ON = new THREE.Color(0xffc74a);
 
-// ---- the boy's pictures (poses). For now one picture stands in for every pose. ----
-const ART = { raise: { src: 'art/boy-raise.png', w: 980, h: 1670, tall: 1.78, foot: [490, 1632], hand: [246, 326] } };
+// ---- the boy's artwork: the whole picture (Level 0) and the same picture taken apart into puppet layers (Level 1 on) ----
+// box = where the layer sits in the picture, in pixels
+const U = 1.78 / 1670, CX = 485, SOLE = 1545;       // picture pixels to scene units; middle of the body; ground line
+const ART = {
+  whole: { src: 'art/boy-raise.png', box: [0, 0, 980, 1670] }, body: { src: 'art/body.png', box: [230, 90, 900, 1030] }, arm: { src: 'art/arm.png', box: [80, 150, 520, 700] },
+  tail: { src: 'art/tail.png', box: [220, 590, 500, 870] }, legA: { src: 'art/legA.png', box: [140, 900, 530, 1580] }, legB: { src: 'art/legB.png', box: [440, 900, 870, 1620] },
+  pelvis: { src: 'art/pelvis.png', box: [320, 900, 660, 1100] }, worry: { src: 'art/mouth_worry.png', box: [440, 395, 650, 515] }, soft: { src: 'art/mouth_soft.png', box: [440, 395, 650, 515] },
+  lidA: { src: 'art/lidA.png', box: [440, 295, 540, 390] }, lidB: { src: 'art/lidB.png', box: [568, 308, 676, 408] } };
 for (const a of Object.values(ART)) { a.tex = await new THREE.TextureLoader().loadAsync(a.src); a.tex.colorSpace = THREE.SRGBColorSpace; a.tex.anisotropy = 8; }
 
 // ---------------------------------------------------------------------------
@@ -58,14 +65,113 @@ for (const a of Object.values(ART)) { a.tex = await new THREE.TextureLoader().lo
 //   0-1   poster hold (the glowing trail)    1-6   dark, doubtful, lights one lamp
 //   6-12  walks, lights the next, the next   12-17 looks back, the whole trail glows, sun up   17-18 end card hold
 // ---------------------------------------------------------------------------
-const POSTER = 16.2, FIRST = 4.6, WALK = [7.5, 9.5, 11.5], WAVE = 12.7;     // when lamps catch
+const POSTER = 16.2, FIRST = 4.75, WALK = [7.5, 9.5, 11.5], WAVE = 13.0;    // when lamps catch
+const bump = (t, a, b, c, d) => ease(t, a, b) - ease(t, c, d);              // up between a and b, down between c and d
+const SPEED = 0.72, STRIDE = 0.31;                                         // walking speed, length of one step
+const walkX = (t) => SPEED * (t - 6) - 0.30 / Math.PI * Math.sin(Math.PI * (t - WALK[0])) - 0.4;   // slows at each lamp, never glides
+const REACH = 0.60;                                                        // how far in front of him the lamp he lights stands
+const BLINKS = [1.55, 3.12, 5.0, 6.8, 8.6, 10.7, 12.5, 14.15, 16.9];
+
 function story(time) {
   const t = time < 1 ? POSTER : time, s = { t, shot: t < 6 ? 1 : t < 12 ? 2 : 3 };
-  if (s.shot === 1) { s.x = lerp(-0.55, -0.02, ease(t, 3.4, 4.3)); s.step = 2 * ease(t, 3.4, 4.3); s.lean = 0.05 * ease(t, 1.6, 2.6) - 0.05 * ease(t, 3.2, 3.6) - 0.10 * (ease(t, 4.2, 4.6) - ease(t, 5.0, 5.5)); s.day = 0.10 * ease(t, 4.6, 6); s.sun = 0; }
-  else if (s.shot === 2) { s.x = 1.5 * (t - 6) - 0.6; s.step = 2 * (t - 6); s.lean = -0.04; s.day = lerp(0.16, 0.5, ease(t, 6, 12)); s.sun = 0; }
-  else { s.x = -0.18; s.step = 0; s.lean = 0.03 * Math.sin((t - 12) * 1.7); s.day = lerp(0.55, 1, ease(t, 12, 15.5)); s.sun = ease(t, 12.2, 16.2); }
-  return s;
+  if (s.shot === 1) { s.day = 0.10 * ease(t, FIRST, 6); s.sun = 0; }
+  else if (s.shot === 2) { s.day = lerp(0.16, 0.5, ease(t, 6, 12)); s.sun = 0; }
+  else { s.day = lerp(0.55, 1, ease(t, 12, 15.5)); s.sun = ease(t, 12.2, 16.2); }
+  s.x = pose(s.shot, t).x; return s;
 }
+
+// one footstep: the foot is still, then swings (heel up, over, heel down), then is still again
+function swing(q, from, to, lift) { const k = clamp(q), e = k * k * (3 - 2 * k), sw = k > 0 && k < 1;
+  return { x: lerp(from, to, e), y: sw ? lift * Math.sin(Math.PI * k) : 0, pitch: sw ? (k < 0.45 ? -0.5 * Math.sin(k / 0.45 * Math.PI * 0.5) * (1 - k * 0.6) : lerp(-0.36, 0.30, ease(k, 0.45, 0.85)) * (1 - ease(k, 0.88, 1))) : 0 }; }
+
+// THE ACTING: where the body, arm, head and feet are. Angles in radians; lean and nod are forward.
+function pose(shot, t) {
+  const p = { x: 0, drop: 0, sway: 0, hop: 0, lean: 0, rock: 0, nod: 0, tall: 1, up: 0, fore: 0, wrist: 0, feet: [], mouth: 'smile', walk: 0 };
+  const breath = Math.sin(t * 2.3);
+  if (shot === 1) {
+    const x0 = -0.62, go = (a, b) => (t - a) / (b - a);
+    p.x = x0 + 0.60 * ease(t, 3.32, 4.42);
+    const f0 = swing(go(3.3, 3.82), x0 - 0.11, x0 + 0.33, 0.07), f1 = swing(go(3.74, 4.28), x0 + 0.08, x0 + 0.70, 0.075), f2 = swing(go(4.2, 4.6), x0 + 0.33, x0 + 0.52, 0.045);
+    p.feet = [f1, t < 4.2 ? f0 : f2];
+    const slump = 1 - 0.55 * bump(t, 1.7, 2.4, 2.55, 3.05) - 0.5 * ease(t, 3.1, 3.6) - 0.5 * ease(t, FIRST, FIRST + 0.5), sigh = bump(t, 2.35, 2.65, 2.7, 3.1), reach = bump(t, 4.15, FIRST, 5.12, 5.6);
+    p.lean = 0.13 * slump + 0.07 * bump(t, 3.2, 3.5, 4.0, 4.4) + 0.09 * reach;
+    p.nod = 0.20 * slump - 0.24 * bump(t, 1.7, 2.35, 2.6, 3.0) - 0.05 * bump(t, 3.5, 4.0, 5.6, 5.9) - 0.10 * bump(t, FIRST + 0.05, FIRST + 0.35, 5.7, 6.2);
+    p.tall = 1 - 0.028 * slump + 0.022 * sigh + 0.005 * breath + 0.012 * bump(t, FIRST, FIRST + 0.2, 5.2, 5.6);
+    p.drop = 9 + 11 * bump(t, 3.2, 3.42, 3.5, 3.7) + 12 * bump(t, 3.7, 3.82, 3.88, 4.02) + 10 * bump(t, 4.16, 4.3, 4.36, 4.55);
+    p.up = lerp(lerp(-1.92, -1.55, ease(t, 3.2, 3.9)), -0.86, reach) + 0.02 * breath; p.fore = lerp(lerp(-1.25, -0.80, ease(t, 3.2, 3.9)), -0.14, reach) + 0.02 * breath;
+    p.mouth = t < 5.0 ? 'worry' : 'soft';
+  } else if (shot === 2) {
+    p.x = walkX(t); const ph = p.x / (2 * STRIDE);
+    for (const i of [0, 1]) { const c = ph - i / 2, n = Math.floor(c), k = c - n, plant = (n + i / 2) * 2 * STRIDE + 0.6 * STRIDE;
+      if (k < 0.6) p.feet.push({ x: plant, y: 0, pitch: 0.30 * (1 - ease(k, 0, 0.09)) - 0.50 * ease(k, 0.40, 0.6) });
+      else { const q = (k - 0.6) / 0.4; p.feet.push({ x: plant + 2 * STRIDE * (q * q * (3 - 2 * q)), y: 0.062 * Math.sin(Math.PI * q), pitch: lerp(-0.50, 0.30, ease(q, 0.15, 0.9)) }); } }
+    const grow = ease(t, 6, 11.5), reach = WALK.reduce((a, w) => a + bump(t, w - 0.55, w, w + 0.12, w + 0.62), 0), c4 = Math.cos(4 * Math.PI * ph), s2 = Math.sin(2 * Math.PI * ph);
+    p.walk = 1; p.drop = 20 + 10 * c4; p.sway = 5 * s2; p.rock = 0.020 * s2;
+    p.lean = lerp(0.12, 0.05, grow) + 0.012 * c4 + 0.06 * reach; p.nod = lerp(0.03, -0.08, grow) - 0.022 * Math.cos(4 * Math.PI * ph - 0.9) - 0.03 * reach; p.tall = lerp(0.985, 1.008, grow) - 0.007 * c4;
+    p.up = lerp(-1.55 + 0.10 * s2, -0.86, reach); p.fore = lerp(-0.78 + 0.13 * Math.sin(2 * Math.PI * ph - 0.5), -0.14, reach); p.mouth = 'soft';
+  } else {
+    // lowers the lantern, dips, then swings it up: the trail answers
+    const dip = bump(t, 12.35, 12.72, 12.78, 12.98), k = clamp((t - 12.74) / 0.42), after = Math.max(0, t - 13.0), ring = t > 13.0 ? Math.exp(-after * 3.4) * Math.sin(after * 10.5) : 0, rise = k * k * (3 - 2 * k);
+    const settle = ease(t, 13.6, 14.6), slow = Math.sin((t - 13.6) * 1.55) * settle;
+    p.x = -0.18; p.hop = 0.075 * Math.max(0, Math.sin(Math.PI * clamp((t - 12.98) / 0.34)));
+    p.drop = 8 + 26 * dip - 5 * rise + 20 * bump(t, 13.28, 13.36, 13.38, 13.62) + 3 * breath * settle + 4 * Math.abs(slow); p.sway = 11 * slow;
+    p.lean = 0.06 * (1 - rise) + 0.05 * dip - 0.035 * ring; p.rock = -0.016 * slow; p.nod = 0.10 * (1 - rise) + 0.05 * dip - 0.03 * rise + 0.05 * ring + 0.035 * Math.sin((t - 13.6) * 1.55 - 0.7) * settle;
+    p.tall = 1 - 0.022 * dip + 0.012 * bump(t, 12.9, 13.05, 13.2, 13.5) - 0.02 * bump(t, 13.28, 13.36, 13.38, 13.6) + 0.005 * breath;
+    p.up = lerp(-1.35 - 0.22 * dip, 0, rise) + 0.17 * ring + 0.05 * slow; p.fore = lerp(-0.72 - 0.18 * dip, 0, rise) + 0.24 * ring + 0.09 * Math.sin((t - 13.6) * 1.55 - 0.5) * settle;
+    p.mouth = t < 12.5 ? 'soft' : 'smile';
+  }
+  p.wrist = lerp(p.fore, 0, 0.45);
+  p.blink = BLINKS.reduce((a, b) => Math.max(a, bump(t, b - 0.07, b, b + 0.03, b + 0.12)), 0);
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// THE SKELETON: joints are in picture pixels (x right, y down). In the picture he faces left.
+// ---------------------------------------------------------------------------
+const J = { hip: [CX, 985], neck: [560, 588], shoulder: [408, 580], elbow: [285, 430], wrist: [178, 335], fist: [140, 232], scarf: [440, 640], scarfEnd: [285, 800],
+            A: [[408, 985], [375, 1195], [365, 1370]], B: [[578, 985], [650, 1190], [712, 1380]] };
+const rot = (c, to, a, x, y) => { const s = Math.sin(a), k = Math.cos(a), dx = x - c[0], dy = y - c[1]; return [to[0] + dx * k - dy * s, to[1] + dx * s + dy * k]; };
+const mix2 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+// body and head: a spine that bends smoothly, with the head turning on the neck and the backpack bouncing late
+function torso(p, x, y) {
+  const o = [CX + p.sway, J.hip[1] + p.drop + 6];
+  const nodW = ease(600 - y, 0, 125) * (x > 745 && y > 500 ? 0 : 1);
+  if (nodW > 0) { const q = rot(J.neck, J.neck, -p.nod, x, y); x = lerp(x, q[0], nodW); y = lerp(y, q[1], nodW); }
+  const pack = ease(x, 660, 790) * ease(y, 480, 560); y += pack * (p.pack || 0);
+  const a = (-p.lean + p.rock) * ease((J.hip[1] - y) / 560, 0, 1);
+  return rot(J.hip, o, a, J.hip[0] + (x - J.hip[0]) * (1 + (1 - p.tall) * 0.7), J.hip[1] + (y - J.hip[1]) * p.tall);
+}
+// arm: shoulder, elbow and wrist, blended softly so the sleeve bends instead of breaking
+function armRig(p) {
+  const S = torso(p, ...J.shoulder), lean = -p.lean + p.rock, a1 = p.up + lean, a2 = p.fore + lean, a3 = p.wrist + lean, E = rot(J.shoulder, S, a1, ...J.elbow), W = rot(J.elbow, E, a2, ...J.wrist);
+  const ax = [J.wrist[0] - J.shoulder[0], J.wrist[1] - J.shoulder[1]], len = Math.hypot(...ax), se = ((J.elbow[0] - J.shoulder[0]) * ax[0] + (J.elbow[1] - J.shoulder[1]) * ax[1]) / len;
+  const f = (x, y) => { const s = ((x - J.shoulder[0]) * ax[0] + (y - J.shoulder[1]) * ax[1]) / len; let q = mix2(rot(J.shoulder, S, a1, x, y), rot(J.elbow, E, a2, x, y), ease(s, se - 62, se + 62)); return mix2(q, rot(J.wrist, W, a3, x, y), ease(s, len - 22, len + 26)); };
+  return { f, fist: rot(J.wrist, W, a3, ...J.fist) };
+}
+// leg: we place the hip and the ankle, the knee works itself out
+function legRig(j, hip, ankle, pitch, side) {
+  const [H, K, A] = j, l1 = Math.hypot(K[0] - H[0], K[1] - H[1]), l2 = Math.hypot(A[0] - K[0], A[1] - K[1]), dx = ankle[0] - hip[0], dy = ankle[1] - hip[1], d = Math.hypot(dx, dy), st = Math.max(1, d / (l1 + l2 - 0.5)), L1 = l1 * st, L2 = l2 * st;
+  const base = Math.atan2(dy, dx), bend = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), t1 = base + side * bend, knee = [hip[0] + Math.cos(t1) * L1, hip[1] + Math.sin(t1) * L1], t2 = Math.atan2(ankle[1] - knee[1], ankle[0] - knee[0]);
+  const r1 = t1 - Math.atan2(K[1] - H[1], K[0] - H[0]), r2 = t2 - Math.atan2(A[1] - K[1], A[0] - K[0]);
+  return (x, y) => { const q = mix2(rot(H, hip, r1, x, y), rot(K, knee, r2, x, y), ease(y, K[1] - 55, K[1] + 55)); return mix2(q, rot(A, ankle, pitch, x, y), ease(y, A[1] - 32, A[1] + 8)); };
+}
+
+// follow-through: the lantern, scarf and backpack are small springs pulled along by the body. Worked out once per
+// beat in fixed tiny steps from the same start, so the same time always gives the same picture.
+const DT = 1 / 120, SPANS = { 1: [1, 6], 2: [6, 12], 3: [12, 18] }, springs = {};
+function anchors(shot, t) { const p = pose(shot, t), side = shot === 3 ? -1 : 1, f = armRig(p).fist, s = torso(p, ...J.scarf), b = torso(p, 720, 700); return { p, fist: [p.x + side * (CX - f[0]) * U, p.hop - f[1] * U], scarf: [p.x + side * (CX - s[0]) * U, p.hop - s[1] * U], back: p.hop - b[1] * U }; }
+function settleSprings() {
+  for (const shot of [1, 2, 3]) { const [a, b] = SPANS[shot], from = a - 2, n = Math.round((b - from) / DT) + 2, out = []; let L = 0, Lv = 0, C = 0, Cv = 0, B = 0, Bv = 0, p1 = anchors(shot, from - DT), p2 = anchors(shot, from - 2 * DT);
+    for (let i = 0; i < n; i++) { const t = from + i * DT, p0 = anchors(shot, t), acc = (k, j) => (p0[k][j] - 2 * p1[k][j] + p2[k][j]) / (DT * DT), vel = (p0.scarf[0] - p1.scarf[0]) / DT, side = shot === 3 ? -1 : 1;
+      const ax = clamp(acc('fist', 0), -14, 14), ay = clamp(acc('fist', 1), -14, 14), sx = clamp(acc('scarf', 0), -14, 14), sy = clamp(acc('scarf', 1), -14, 14), by = clamp((p0.back - 2 * p1.back + p2.back) / (DT * DT), -30, 30);
+      Lv += DT * (-(9.8 + ay) / 0.21 * Math.sin(L) - ax * Math.cos(L) / 0.21 * 0.75 - 2.0 * Lv); L += Lv * DT;                          // lantern: a pendulum
+      Cv += DT * (-46 * C - 5.5 * Cv - sx * 2.2 * side - sy * 1.3 - vel * side * 17); C += Cv * DT;                                     // scarf: trails behind
+      Bv += DT * (-260 * B - 14 * Bv - by * 0.8); B += Bv * DT;                                                                        // backpack: bounces late
+      out.push([clamp(L, -0.9, 0.9), clamp(C, -0.9, 0.9), B]); p2 = p1; p1 = p0; }
+    springs[shot] = { from, out }; }
+}
+function springAt(shot, t) { const { from, out } = springs[shot], f = (t - from) / DT, i = clamp(Math.floor(f), 0, out.length - 2), k = clamp(f - i); return out[i].map((v, j) => lerp(v, out[i + 1][j], k)); }
 
 // ---- set A: the long trail up to the mountain (first and last beat). Set B: walking past the lamps (middle beat). ----
 const trailX = (z) => -0.1 + Math.sin(-z * 0.26 + 0.25) * ease(-z, 0.5, 9) * (1.0 - z * 0.05) - ease(-z, 2, 14) * 0.5;
@@ -108,16 +214,26 @@ function build(level) {
   const glass = () => new THREE.MeshBasicMaterial({ color: GLASS_OFF.clone() });
   const head = (parent, s, m) => { add(parent, new THREE.BoxGeometry(0.9 * s, 0.14 * s, 0.9 * s), mats.post, 0, 0.07 * s, 0); add(parent, new THREE.BoxGeometry(0.72 * s, 0.95 * s, 0.72 * s), m, 0, 0.6 * s, 0); add(parent, new THREE.ConeGeometry(0.72 * s, 0.42 * s, 4), mats.post, 0, 1.28 * s, 0).rotation.y = Math.PI / 4; };
   const lamp = (parent, x, y, z) => { const g = new THREE.Group(), m = glass(); g.position.set(x, y, z); parent.add(g); add(g, new THREE.BoxGeometry(0.05, LAMP_H + 0.2, 0.05), mats.post, 0, LAMP_H / 2 - 0.1, 0); const h = new THREE.Group(); h.position.y = LAMP_H; g.add(h); head(h, 0.17, m); return { g, h, m }; };
-  lampsA = [lamp(sets.a, 0.78, groundA(0.78, -0.35), -0.35)];
+  lampsA = [lamp(sets.a, -0.02 + REACH, 0, -0.14)];
   for (let k = 0; k < 17; k++) { const z = -2.4 - k * 1.5 - k * k * 0.085, x = trailX(z) + (k % 2 ? 1 : -1) * 0.66; lampsA.push(lamp(sets.a, x, groundA(x, z), z)); }
-  lampsB = [-3.3, ...WALK.map((t) => 1.5 * (t - 6) - 0.6 + 0.62), 11.2].map((x) => lamp(sets.b, x, groundB(x, -0.5), -0.5));
+  lampsB = [-1.15, ...WALK.map((t) => walkX(t) + REACH), 5.75].map((x) => lamp(sets.b, x, groundB(x, -0.14), -0.14));
 
-  // the boy: his picture on a flat card that always faces the camera, with a small lantern behind his fingers
-  const a = ART.raise, px = a.tall / a.h; boy = { root: new THREE.Group(), body: new THREE.Group() }; scene.add(boy.root); boy.root.add(boy.body);
-  boy.mat = new THREE.MeshBasicMaterial({ map: a.tex, transparent: true, side: THREE.DoubleSide });
-  const at = (x, y) => [(x - a.foot[0]) * px, (a.foot[1] - y) * px];
-  const card = add(boy.body, new THREE.PlaneGeometry(a.w * px, a.h * px), boy.mat, ...at(a.w / 2, a.h / 2), 0); card.renderOrder = 5;
-  boy.lantern = new THREE.Group(); boy.lantern.position.set(...at(...a.hand), -0.10); boy.body.add(boy.lantern); boy.glass = glass(); boy.glass.color.copy(GLASS_ON); head(boy.lantern, 0.17, boy.glass);
+  // the boy
+  boy = { root: new THREE.Group(), body: new THREE.Group(), layers: [], rig: level >= 1 }; scene.add(boy.root); boy.root.add(boy.body);
+  boy.mats = []; const bmat = (map, o = {}) => { const m = new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...o }); boy.mats.push(m); return m; };
+  const layer = (name, nx, ny, order, map = ART[name].tex, box = ART[name].box) => { const g = new THREE.PlaneGeometry(1, 1, nx, ny), [x0, y0, x1, y1] = box, rest = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) rest.push([lerp(x0, x1, i / nx), lerp(y0, y1, j / ny)]);
+    const m = new THREE.Mesh(g, bmat(map)); m.renderOrder = order; m.frustumCulled = false; boy.body.add(m);
+    const l = { m, rest, set(f) { const p = g.attributes.position; rest.forEach(([x, y], i) => { const q = f(x, y); p.setXYZ(i, (q[0] - CX) * U, (SOLE - q[1]) * U, 0); }); p.needsUpdate = true; } }; l.set((x, y) => [x, y]); return l; };
+  boy.lantern = new THREE.Group(); boy.body.add(boy.lantern); boy.glass = glass(); boy.glass.color.copy(GLASS_ON);
+  const LS = 0.15, hang = new THREE.Group(); hang.position.y = -0.07 - 1.49 * LS; boy.lantern.add(hang); head(hang, LS, boy.glass);
+  for (const s of [-1, 1]) { const w = add(boy.lantern, new THREE.BoxGeometry(0.008, 0.085, 0.008), mats.post, s * 0.018, -0.045, 0); w.rotation.z = s * 0.45; }
+  if (!boy.rig) { layer('whole', 1, 1, 5); return; }
+  boy.far = layer('legA', 10, 46, 5.0); boy.far.dark = true; boy.arm = layer('arm', 26, 32, 5.1); boy.pelvis = layer('pelvis', 4, 4, 5.2); boy.legB = layer('legB', 10, 46, 5.25); boy.legA = layer('legA', 10, 46, 5.3);
+  boy.trunk = layer('body', 44, 62, 5.4); boy.mouths = { worry: layer('worry', 10, 6, 5.5), soft: layer('soft', 10, 6, 5.5) }; boy.tail = layer('tail', 18, 18, 5.6);
+  // eyelids, only seen for a blink
+  boy.lids = ['lidA', 'lidB'].map((n) => ({ l: layer(n, 6, 6, 5.55), top: ART[n].box[1] }));
+  settleSprings();
 }
 
 function renderAt(time) {
@@ -127,25 +243,43 @@ function renderAt(time) {
   // night to morning
   for (const k in PAL) mats[k].color.set(PAL[k][0]).lerp(new THREE.Color(PAL[k][1]), s.day);
   mats.sky.color.set(PAL.sky[0]).lerp(VIOLET, clamp(s.day * 2)).lerp(new THREE.Color(PAL.sky[1]), clamp(s.day * 2 - 1));
-  scene.background.copy(mats.sky.color); boy.mat.color.copy(mats.tint.color);
+  scene.background.copy(mats.sky.color); boy.mats.forEach((m) => m.color.copy(mats.tint.color)); if (boy.far) boy.far.m.material.color.multiplyScalar(0.62);
 
   // lamps catch one by one
   lampsA.forEach((l, i) => { const on = s.shot === 1 ? (i === 0 ? ease(t, FIRST, FIRST + 0.25) : 0) : i === 0 ? 1 : ease(t, WAVE + i * 0.11, WAVE + i * 0.11 + 0.25); l.m.color.copy(GLASS_OFF).lerp(GLASS_ON, on); });
   lampsB.forEach((l, i) => { const on = i === 0 ? 1 : i > WALK.length ? 0 : ease(t, WALK[i - 1], WALK[i - 1] + 0.25); l.m.color.copy(GLASS_OFF).lerp(GLASS_ON, on); });
 
-  // the boy: slides along, bobs with each step, leans
-  const ground = inA ? groundA(s.x, 0) : groundB(s.x, 0), bob = Math.abs(Math.sin(s.step * Math.PI)) * 0.055;
-  boy.root.position.set(s.x, ground + bob, 0);
-  boy.body.scale.x = s.shot === 3 ? 1 : -1;                                   // he faces the way he walks
-  boy.body.rotation.z = s.lean + Math.sin(s.step * Math.PI) * 0.035;
+  // the boy
+  const floor = (x) => inA ? groundA(x, 0) : groundB(x, 0), ground = floor(s.x), p = pose(s.shot, t), side = s.shot === 3 ? 1 : -1;     // side -1: turned to walk to the right
+  boy.body.scale.x = side;
+  if (!boy.rig) {                                                             // Level 0: a flat card that slides and bobs
+    const st = s.shot === 2 ? s.x / STRIDE : 0; boy.root.position.set(s.x, ground + Math.abs(Math.sin(st * Math.PI)) * 0.03, 0); boy.lantern.position.set((J.fist[0] - CX) * U, (SOLE - J.fist[1]) * U, 0.03);
+  } else {
+    const [swingL, trail, pack] = springAt(s.shot, t); p.pack = -pack / U;
+    boy.root.position.set(s.x, ground + p.hop, 0);
+    const f = (x, y) => torso(p, x, y), arm = armRig(p), stand = s.shot === 3;
+    boy.trunk.set(f); boy.arm.set(arm.f); boy.pelvis.set((x, y) => [x + p.sway, y + p.drop + 4]);
+    for (const k in boy.mouths) { boy.mouths[k].m.visible = p.mouth === k; boy.mouths[k].set(f); }
+    boy.lids.forEach(({ l, top }) => { l.m.visible = p.blink > 0.05; l.set((x, y) => f(x, top + (y - top) * p.blink)); });
+    // legs
+    boy.legB.m.visible = stand; boy.far.m.visible = !stand; boy.pelvis.m.visible = true;
+    if (stand) { const drop = p.drop - 8, off = [p.sway, drop]; boy.legA.set(legRig(J.A, [J.A[0][0] + off[0], J.A[0][1] + off[1] + 8], [J.A[2][0], J.A[2][1] + 8], 0, 1)); boy.legB.set(legRig(J.B, [J.B[0][0] + off[0], J.B[0][1] + off[1]], J.B[2], 0, -1)); }
+    else p.feet.forEach((ft, i) => { const slope = inA ? 0 : 0.0997, pitch = ft.pitch + slope, up = ft.pitch < 0 ? 150 * Math.sin(-ft.pitch) : 45 * Math.sin(ft.pitch);          // on toes or on the heel, the ankle rises
+      const ankle = [CX + 48 - (ft.x - s.x) / U, 1380 - up - ft.y / U - (floor(ft.x) - ground) / U], hip = [CX + (i ? 16 : -22) + p.sway * (i ? -1 : 1), 991 + p.drop];
+      (i ? boy.far : boy.legA).set(legRig(J.A, hip, ankle, pitch, 1)); });
+    // scarf: turns from the knot, and ripples toward the end
+    const root = torso(p, ...J.scarf), ax = [J.scarfEnd[0] - J.scarf[0], J.scarfEnd[1] - J.scarf[1]], len = Math.hypot(...ax), wind = stand ? 1 : 0.55, still = stand ? 0.05 : s.shot === 1 ? -0.52 : -0.62;
+    boy.tail.set((x, y) => { const u = ((x - J.scarf[0]) * ax[0] + (y - J.scarf[1]) * ax[1]) / len / len, k = clamp(u, 0, 1.3), a = (still + trail) * ease(k, -0.15, 0.45) + wind * k * (0.13 * Math.sin(time * 5.2 - k * 3.4) + 0.06 * Math.sin(time * 8.7 - k * 5.0)); return rot(J.scarf, root, a, x, y); });
+    // lantern hangs from his fist and swings
+    boy.lantern.position.set((arm.fist[0] - CX) * U, (SOLE - arm.fist[1]) * U, 0.03); boy.lantern.rotation.z = swingL * side;
+  }
 
   // camera: one slow push-in per beat, and he is bigger in each one. Feet stay above the lower third (text goes there).
-  const cam = { 1: [9.0, 8.1, 1, 6], 2: [6.9, 6.1, 6, 12], 3: [5.7, 5.05, 12, 18] }[s.shot], d = lerp(cam[0], cam[1], clamp((t - cam[2]) / (cam[3] - cam[2])));
-  const fx = s.shot === 1 ? 0.12 : s.shot === 2 ? s.x + 0.35 : 0.02, fy = inA ? 0 : ground, up = s.shot === 1 ? 1.25 : 0.92;
+  const cam = { 1: [9.0, 8.1, 1, 6], 2: [6.4, 5.7, 6, 12], 3: [5.7, 5.05, 12, 18] }[s.shot], d = lerp(cam[0], cam[1], clamp((t - cam[2]) / (cam[3] - cam[2])));
+  const fx = s.shot === 1 ? 0.08 : s.shot === 2 ? SPEED * (t - 6) - 0.4 + 0.34 : 0.02, fy = inA ? 0 : groundB(SPEED * (t - 6) - 0.4, 0), up = s.shot === 1 ? 1.25 : 0.92;
   camera.position.set(fx, fy + up, d);
   const pitch = Math.atan(Math.tan(camera.fov * Math.PI / 360) * (1 - 2 * 0.36)) - Math.atan2(up, d);
   camera.lookAt(fx, fy + up + Math.tan(pitch) * d, 0);
-  boy.root.rotation.y = 0;
   sun.position.set(-14.5, lerp(-3, 20.5, s.sun), -108); sun.lookAt(camera.position);
 }
 
