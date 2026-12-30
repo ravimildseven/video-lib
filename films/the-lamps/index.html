@@ -46,7 +46,7 @@ const ease = (t, a, b) => { const k = clamp((t - a) / (b - a)); return k * k * (
 
 // ---- colours: night, then morning. The boy's own colours come from his picture and are never changed per level. ----
 const PAL = { sky: [0x1b2a60, 0xf2a35c], snow: [0x566fb8, 0xc3d1f3], trail: [0x7089d0, 0xe9e6f7], pine: [0x12253f, 0x1d4a55], far: [0x2b3c78, 0x6d80bb],
-              trunk: [0x1c1a2c, 0x4b3527], post: [0x17182c, 0x33251f], tint: [0x9aa6dc, 0xfffaf5], sun: [0xffe9b0, 0xfff0c4] };
+              trunk: [0x1c1a2c, 0x4b3527], post: [0x17182c, 0x33251f], tint: [0xc0c6ea, 0xfffaf5], sun: [0xffe9b0, 0xfff0c4] };
 const VIOLET = new THREE.Color(0x6a62ae);                                    // the sky passes through violet between navy and gold
 const GLASS_OFF = new THREE.Color(0x4b5a90), GLASS_ON = new THREE.Color(0xffc74a);
 
@@ -54,10 +54,11 @@ const GLASS_OFF = new THREE.Color(0x4b5a90), GLASS_ON = new THREE.Color(0xffc74a
 // box = where the layer sits in the picture, in pixels
 const U = 1.78 / 1670, CX = 485, SOLE = 1545;       // picture pixels to scene units; middle of the body; ground line
 const ART = {
-  whole: { src: 'art/boy-raise.png', box: [0, 0, 980, 1670] }, body: { src: 'art/body.png', box: [230, 90, 900, 1030] }, arm: { src: 'art/arm.png', box: [80, 150, 520, 700] },
+  whole: { src: 'art/boy-raise.png', box: [0, 0, 980, 1670] }, body: { src: 'art/torso.png', box: [230, 90, 900, 1030] }, arm: { src: 'art/arm.png', box: [80, 150, 520, 700] },
   tail: { src: 'art/tail.png', box: [220, 590, 500, 870] }, legA: { src: 'art/legA.png', box: [140, 900, 530, 1580] }, legB: { src: 'art/legB.png', box: [440, 900, 870, 1620] },
-  pelvis: { src: 'art/pelvis.png', box: [320, 900, 660, 1100] }, worry: { src: 'art/mouth_worry.png', box: [440, 395, 650, 515] }, soft: { src: 'art/mouth_soft.png', box: [440, 395, 650, 515] },
-  lidA: { src: 'art/lidA.png', box: [440, 295, 540, 390] }, lidB: { src: 'art/lidB.png', box: [568, 308, 676, 408] } };
+  pelvis: { src: 'art/pelvis.png', box: [320, 900, 660, 1100] }, soft: { src: 'art/head_soft.png', box: [320, 60, 860, 640] }, grin: { src: 'art/head_grin.png', box: [320, 60, 860, 640] },
+  collar: { src: 'art/collar.png', box: [420, 480, 700, 600] } };
+for (const n of ['soft_low', 'soft_half', 'soft_shut', 'grin_half', 'grin_shut']) ART[n] = { src: `art/${n}.png`, box: [430, 270, 690, 420] };      // eyelids part-way and closed
 for (const a of Object.values(ART)) { a.tex = await new THREE.TextureLoader().loadAsync(a.src); a.tex.colorSpace = THREE.SRGBColorSpace; a.tex.anisotropy = 8; }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +87,7 @@ function swing(q, from, to, lift) { const k = clamp(q), e = k * k * (3 - 2 * k),
 
 // THE ACTING: where the body, arm, head and feet are. Angles in radians; lean and nod are forward.
 function pose(shot, t) {
-  const p = { x: 0, drop: 0, sway: 0, hop: 0, lean: 0, rock: 0, nod: 0, tall: 1, up: 0, fore: 0, wrist: 0, feet: [], mouth: 'smile', walk: 0 };
+  const p = { x: 0, drop: 0, sway: 0, hop: 0, lean: 0, rock: 0, nod: 0, tall: 1, up: 0, fore: 0, wrist: 0, feet: [], worry: 0, grin: 0, walk: 0 };
   const breath = Math.sin(t * 2.3);
   if (shot === 1) {
     const x0 = -0.62, go = (a, b) => (t - a) / (b - a);
@@ -99,7 +100,7 @@ function pose(shot, t) {
     p.tall = 1 - 0.028 * slump + 0.022 * sigh + 0.005 * breath + 0.012 * bump(t, FIRST, FIRST + 0.2, 5.2, 5.6);
     p.drop = 9 + 11 * bump(t, 3.2, 3.42, 3.5, 3.7) + 12 * bump(t, 3.7, 3.82, 3.88, 4.02) + 10 * bump(t, 4.16, 4.3, 4.36, 4.55);
     p.up = lerp(lerp(-1.92, -1.55, ease(t, 3.2, 3.9)), -0.86, reach) + 0.02 * breath; p.fore = lerp(lerp(-1.25, -0.80, ease(t, 3.2, 3.9)), -0.14, reach) + 0.02 * breath;
-    p.mouth = t < 5.0 ? 'worry' : 'soft';
+    p.worry = 1 - 0.35 * bump(t, 1.9, 2.4, 2.6, 3.0) - 0.3 * ease(t, 3.1, 3.7) - 0.7 * ease(t, FIRST + 0.05, FIRST + 0.5); p.lids = t < 5.0;
   } else if (shot === 2) {
     p.x = walkX(t); const ph = p.x / (2 * STRIDE);
     for (const i of [0, 1]) { const c = ph - i / 2, n = Math.floor(c), k = c - n, plant = (n + i / 2) * 2 * STRIDE + 0.6 * STRIDE;
@@ -108,7 +109,7 @@ function pose(shot, t) {
     const grow = ease(t, 6, 11.5), reach = WALK.reduce((a, w) => a + bump(t, w - 0.55, w, w + 0.12, w + 0.62), 0), c4 = Math.cos(4 * Math.PI * ph), s2 = Math.sin(2 * Math.PI * ph);
     p.walk = 1; p.drop = 20 + 10 * c4; p.sway = 5 * s2; p.rock = 0.020 * s2;
     p.lean = lerp(0.12, 0.05, grow) + 0.012 * c4 + 0.06 * reach; p.nod = lerp(0.03, -0.08, grow) - 0.022 * Math.cos(4 * Math.PI * ph - 0.9) - 0.03 * reach; p.tall = lerp(0.985, 1.008, grow) - 0.007 * c4;
-    p.up = lerp(-1.55 + 0.10 * s2, -0.86, reach); p.fore = lerp(-0.78 + 0.13 * Math.sin(2 * Math.PI * ph - 0.5), -0.14, reach); p.mouth = 'soft';
+    p.up = lerp(-1.55 + 0.10 * s2, -0.86, reach); p.fore = lerp(-0.78 + 0.13 * Math.sin(2 * Math.PI * ph - 0.5), -0.14, reach);
   } else {
     // lowers the lantern, dips, then swings it up: the trail answers
     const dip = bump(t, 12.35, 12.72, 12.78, 12.98), k = clamp((t - 12.74) / 0.42), after = Math.max(0, t - 13.0), ring = t > 13.0 ? Math.exp(-after * 3.4) * Math.sin(after * 10.5) : 0, rise = k * k * (3 - 2 * k);
@@ -118,7 +119,7 @@ function pose(shot, t) {
     p.lean = 0.06 * (1 - rise) + 0.05 * dip - 0.035 * ring; p.rock = -0.016 * slow; p.nod = 0.10 * (1 - rise) + 0.05 * dip - 0.03 * rise + 0.05 * ring + 0.035 * Math.sin((t - 13.6) * 1.55 - 0.7) * settle;
     p.tall = 1 - 0.022 * dip + 0.012 * bump(t, 12.9, 13.05, 13.2, 13.5) - 0.02 * bump(t, 13.28, 13.36, 13.38, 13.6) + 0.005 * breath;
     p.up = lerp(-1.35 - 0.22 * dip, 0, rise) + 0.17 * ring + 0.05 * slow; p.fore = lerp(-0.72 - 0.18 * dip, 0, rise) + 0.24 * ring + 0.09 * Math.sin((t - 13.6) * 1.55 - 0.5) * settle;
-    p.mouth = t < 12.5 ? 'soft' : 'smile';
+    p.grin = t < 12.49 ? 0 : 1;                                                // switches while his eyes are shut
   }
   p.wrist = lerp(p.fore, 0, 0.45);
   p.blink = BLINKS.reduce((a, b) => Math.max(a, bump(t, b - 0.07, b, b + 0.03, b + 0.12)), 0);
@@ -142,6 +143,11 @@ function torso(p, x, y) {
   const a = (-p.lean + p.rock) * ease((J.hip[1] - y) / 560, 0, 1);
   return rot(J.hip, o, a, J.hip[0] + (x - J.hip[0]) * (1 + (1 - p.tall) * 0.7), J.hip[1] + (y - J.hip[1]) * p.tall);
 }
+// worry: soft pushes on the face, [x, y, size, move x, move y] in picture pixels
+const WORRY = [[537, 285, 21, -2, -13], [592, 288, 21, 2, -13], [470, 296, 20, 0, 5], [668, 322, 20, 0, 5]];
+function worried(x, y, w) { if (!w) return [x, y]; let dx = 0, dy = 0; for (const [cx, cy, s, mx, my] of WORRY) { const g = Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * s * s)); dx += mx * g; dy += my * g; }
+  const u = ((x - 547) * 0.995 + (y - 433) * 0.1) / 54, v = (y - 433) * 0.995 - (x - 547) * 0.1, m = Math.exp(-v * v / 900) * (1 - ease(Math.abs(u), 1.05, 1.9));      // the smile's curve turns over into a small frown
+  dx -= 9 * u * m; dy += (-9 + 23 * Math.min(u * u, 1.25)) * m; return [x + dx * w, y + dy * w]; }
 // arm: shoulder, elbow and wrist, blended softly so the sleeve bends instead of breaking
 function armRig(p) {
   const S = torso(p, ...J.shoulder), lean = -p.lean + p.rock, a1 = p.up + lean, a2 = p.fore + lean, a3 = p.wrist + lean, E = rot(J.shoulder, S, a1, ...J.elbow), W = rot(J.elbow, E, a2, ...J.wrist);
@@ -229,10 +235,9 @@ function build(level) {
   const LS = 0.15, hang = new THREE.Group(); hang.position.y = -0.07 - 1.49 * LS; boy.lantern.add(hang); head(hang, LS, boy.glass);
   for (const s of [-1, 1]) { const w = add(boy.lantern, new THREE.BoxGeometry(0.008, 0.085, 0.008), mats.post, s * 0.018, -0.045, 0); w.rotation.z = s * 0.45; }
   if (!boy.rig) { layer('whole', 1, 1, 5); return; }
-  boy.far = layer('legA', 10, 46, 5.0); boy.far.dark = true; boy.arm = layer('arm', 26, 32, 5.1); boy.pelvis = layer('pelvis', 4, 4, 5.2); boy.legB = layer('legB', 10, 46, 5.25); boy.legA = layer('legA', 10, 46, 5.3);
-  boy.trunk = layer('body', 44, 62, 5.4); boy.mouths = { worry: layer('worry', 10, 6, 5.5), soft: layer('soft', 10, 6, 5.5) }; boy.tail = layer('tail', 18, 18, 5.6);
-  // eyelids, only seen for a blink
-  boy.lids = ['lidA', 'lidB'].map((n) => ({ l: layer(n, 6, 6, 5.55), top: ART[n].box[1] }));
+  boy.far = layer('legA', 10, 46, 5.0); boy.far.dark = true; boy.arm = layer('arm', 26, 32, 5.1); boy.pelvis = layer('pelvis', 4, 4, 5.2); boy.collar = layer('collar', 6, 6, 5.31); boy.legB = layer('legB', 10, 46, 5.25); boy.legA = layer('legA', 10, 46, 5.3);
+  boy.heads = { grin: layer('grin', 54, 58, 5.32), soft: layer('soft', 54, 58, 5.34) }; boy.eyes = {}; for (const n of ['soft_low', 'soft_half', 'soft_shut', 'grin_half', 'grin_shut']) boy.eyes[n] = layer(n, 26, 15, n[0] === 's' ? 5.35 : 5.33);
+  boy.trunk = layer('body', 44, 62, 5.4); boy.tail = layer('tail', 18, 18, 5.6);
   settleSprings();
 }
 
@@ -258,9 +263,11 @@ function renderAt(time) {
     const [swingL, trail, pack] = springAt(s.shot, t); p.pack = -pack / U;
     boy.root.position.set(s.x, ground + p.hop, 0);
     const f = (x, y) => torso(p, x, y), arm = armRig(p), stand = s.shot === 3;
-    boy.trunk.set(f); boy.arm.set(arm.f); boy.pelvis.set((x, y) => [x + p.sway, y + p.drop + 4]);
-    for (const k in boy.mouths) { boy.mouths[k].m.visible = p.mouth === k; boy.mouths[k].set(f); }
-    boy.lids.forEach(({ l, top }) => { l.m.visible = p.blink > 0.05; l.set((x, y) => f(x, top + (y - top) * p.blink)); });
+    boy.trunk.set(f); boy.collar.set(f); boy.arm.set(arm.f); boy.pelvis.set((x, y) => [x + p.sway, y + p.drop + 4]);
+    // head: two real faces (soft smile, big grin). Worry gently moves his own brows and mouth corners; blinks slide his own eyelids
+    const face = (x, y) => f(...worried(x, y, p.worry)), lid = p.blink > 0.75 ? 'shut' : p.blink > 0.25 ? 'half' : p.lids ? 'low' : '';
+    boy.heads.soft.m.visible = p.grin < 1; boy.heads.soft.m.material.opacity = 1 - p.grin; boy.heads.grin.m.visible = p.grin > 0; boy.heads.soft.set(face); boy.heads.grin.set(f);
+    for (const n in boy.eyes) { const [who, k] = n.split('_'), on = k === lid && (who === 'soft') === (p.grin < 0.5); boy.eyes[n].m.visible = on; if (on) boy.eyes[n].set(who === 'soft' ? face : f); }
     // legs
     boy.legB.m.visible = stand; boy.far.m.visible = !stand; boy.pelvis.m.visible = true;
     if (stand) { const drop = p.drop - 8, off = [p.sway, drop]; boy.legA.set(legRig(J.A, [J.A[0][0] + off[0], J.A[0][1] + off[1] + 8], [J.A[2][0], J.A[2][1] + 8], 0, 1)); boy.legB.set(legRig(J.B, [J.B[0][0] + off[0], J.B[0][1] + off[1]], J.B[2], 0, -1)); }

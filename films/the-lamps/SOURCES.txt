@@ -1,4 +1,4 @@
 three.js r187 (npm three@0.187.0, MIT). Loaded from cdn.jsdelivr.net by index.html.
 Page harness from any-idea 0.1.0 (MIT, Copyright (c) 2026 Code With Nishant).
-The boy: the channel's own artwork, cut out with BiRefNet (MIT) run through ONNX Runtime (MIT). Not in git.
+The boy: the channel's own artwork (full-body picture and channel avatar), cut out with BiRefNet (MIT) run through ONNX Runtime (MIT). Not in git.
 Everything else in the scene is made in code for this episode.
